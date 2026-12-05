@@ -34,6 +34,7 @@ export const ProjectManifestSchema = z.object({
   name: z.string().min(1),
   path: z.string().min(1),
   baseBranch: z.string().min(1).default('main'),
+  gitRepos: z.array(z.string().min(1)).optional(),
   preflight: z.array(DeterministicStepSchema).default([]),
   deterministic: z.array(DeterministicStepSchema).default([]),
   services: z.array(ServiceConfigSchema).default([]),

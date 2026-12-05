@@ -247,6 +247,7 @@ program
               const changed = await hasPendingChanges(
                 item.config.resolvedProjectPath,
                 item.config.manifest.baseBranch,
+                item.config.manifest.gitRepos,
               );
               if (!changed) continue;
             }

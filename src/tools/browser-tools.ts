@@ -23,6 +23,7 @@ export interface BrowserSnapshot {
     placeholder: string | null;
     ariaLabel: string | null;
     selectorHint: string;
+    options?: Array<{ value: string; label: string; selected: boolean }>;
   }>;
   consoleErrors: string[];
   pageErrors: string[];
@@ -176,6 +177,18 @@ export class BrowserToolSession {
           selectorHint = `${tag}:has-text("${text.replace(/"/g, '\\"')}")`;
         }
 
+        let options: Array<{ value: string; label: string; selected: boolean }> | undefined;
+        if (tag === 'select') {
+          const selectEl = el as HTMLSelectElement;
+          options = Array.from(selectEl.options)
+            .slice(0, 20)
+            .map((opt) => ({
+              value: opt.value,
+              label: (opt.label || opt.text || '').trim().slice(0, 80),
+              selected: opt.selected,
+            }));
+        }
+
         return {
           tag,
           role: el.getAttribute('role'),
@@ -186,6 +199,7 @@ export class BrowserToolSession {
           placeholder: el.getAttribute('placeholder'),
           ariaLabel,
           selectorHint,
+          ...(options ? { options } : {}),
         };
       });
 
@@ -266,6 +280,95 @@ export class BrowserToolSession {
       pressed: key,
       url: s.page.url(),
       newConsoleErrors: s.consoleErrors.slice(beforeConsole),
+    };
+  }
+
+  async select(
+    selector: string,
+    option: { value?: string; label?: string },
+    rawSession?: string,
+  ): Promise<{
+    session: string;
+    selector: string;
+    selectedValues: string[];
+    url: string;
+    newConsoleErrors: string[];
+    newPageErrors: string[];
+  }> {
+    if (option.value === undefined && option.label === undefined) {
+      throw new Error('browser_select requires either "value" or "label".');
+    }
+    const s = await this.ensureSession(rawSession);
+    const beforeConsole = s.consoleErrors.length;
+    const beforePageErr = s.pageErrors.length;
+
+    const spec = option.value !== undefined ? { value: option.value } : { label: option.label! };
+    const selectedValues = await s.page
+      .locator(selector)
+      .first()
+      .selectOption(spec, { timeout: ACTION_TIMEOUT_MS });
+    await s.page.waitForTimeout(150);
+
+    return {
+      session: s.name,
+      selector,
+      selectedValues,
+      url: s.page.url(),
+      newConsoleErrors: s.consoleErrors.slice(beforeConsole),
+      newPageErrors: s.pageErrors.slice(beforePageErr),
+    };
+  }
+
+  async waitFor(
+    params: {
+      selector?: string;
+      text?: string;
+      urlContains?: string;
+      state?: 'visible' | 'hidden' | 'attached' | 'detached';
+      timeoutMs?: number;
+    },
+    rawSession?: string,
+  ): Promise<{
+    session: string;
+    matched: string;
+    durationMs: number;
+    url: string;
+    title: string;
+    newConsoleErrors: string[];
+    newPageErrors: string[];
+  }> {
+    const s = await this.ensureSession(rawSession);
+    const beforeConsole = s.consoleErrors.length;
+    const beforePageErr = s.pageErrors.length;
+    const startedAt = Date.now();
+    const timeout = Math.max(250, Math.min(params.timeoutMs ?? ACTION_TIMEOUT_MS, 20_000));
+    const state = params.state ?? 'visible';
+
+    let matched: string;
+    if (params.selector) {
+      await s.page.locator(params.selector).first().waitFor({ state, timeout });
+      matched = `selector:${params.selector} (${state})`;
+    } else if (params.text) {
+      await s.page.getByText(params.text).first().waitFor({ state, timeout });
+      matched = `text:${params.text} (${state})`;
+    } else if (params.urlContains) {
+      const needle = params.urlContains;
+      await s.page.waitForURL((u) => u.toString().includes(needle), { timeout });
+      matched = `urlContains:${needle}`;
+    } else {
+      const pauseMs = Math.min(timeout, 10_000);
+      await s.page.waitForTimeout(pauseMs);
+      matched = `delay:${pauseMs}ms`;
+    }
+
+    return {
+      session: s.name,
+      matched,
+      durationMs: Date.now() - startedAt,
+      url: s.page.url(),
+      title: await s.page.title(),
+      newConsoleErrors: s.consoleErrors.slice(beforeConsole),
+      newPageErrors: s.pageErrors.slice(beforePageErr),
     };
   }
 

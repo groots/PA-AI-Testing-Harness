@@ -6,7 +6,8 @@
 
 - [x] Zero-touch centralized project manifests (`projects/<name>.yaml`) with `harness init`, `list`, `validate`, and `run`
 - [x] Hybrid 4-phase pipeline: Git diff extraction → `preflight` hooks → fail-fast `deterministic` gate → managed `services` lifecycle → read-only AI exploratory agent
-- [x] Sandboxed read-only FS tools (path jail + `.env` blocking), origin-restricted `http_request` with named `cookieSession` jars & `getSetCookie()`, and multi-user Playwright browser `session` contexts with `browser_reset_session` and multimodal screenshot inspection
+- [x] Sandboxed read-only FS tools (path jail + `.env` blocking), origin-restricted `http_request` with named `cookieSession` jars & `getSetCookie()`, and multi-user Playwright browser `session` contexts (`browser_wait_for`, `browser_select`, `browser_reset_session`, multimodal screenshots)
+- [x] Automatic split child git-repo diff aggregation (e.g., `backend/` + `frontend/` repos under one project folder, or explicit `gitRepos` list)
 - [x] Pluggable `AgentProvider` interface with `@google/genai` (`gemini-3.5-flash-lite` default + automatic 429/503 exponential backoff) and offline `MockAgentProvider`
 - [x] Evidence-backed reporting (`report.md`, `report.json`, service logs, screenshots) with CI/hook-friendly exit codes (`0`, `1`, `2`)
 
@@ -16,7 +17,7 @@
 
 *Focus: Smooth out real-world edges while dogfooding across 2–3 diverse sibling repositories.*
 
-- [ ] **Richer Playwright SPA tools:** Add `browser_wait_for` (selector/text/URL wait for async fetches, toasts, and SSE updates), `browser_select` (dropdowns), and optional viewport switching (desktop vs. mobile).
+- [ ] **Responsive viewport switching:** Add optional desktop/mobile viewport switching in Playwright tools (builds on shipped `browser_wait_for` and `browser_select`).
 - [ ] **`postflight` teardown hooks:** Complement `preflight` with optional cleanup commands (e.g., resetting seeded test data or temp files after a run).
 - [ ] **Token & cost visibility:** Display token counts and estimated run cost in the terminal summary and `report.md` to make tuning `--max-steps` and models transparent.
 - [ ] **Smarter `harness init` detection:** Auto-detect split frontend/backend layouts (`frontend/` + `backend/`), `docker-compose.yml` prerequisites, and common dev ports (Vite, Next.js, Express).

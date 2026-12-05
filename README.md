@@ -6,7 +6,7 @@ A standalone, zero-touch TypeScript testing harness for validating changes acros
 
 Every `harness run` executes a four-phase hybrid pipeline:
 
-1. **Git Context Extraction:** Reads `git status`, current branch/SHA, changed files, and unified `git diff` from the target sibling repo.
+1. **Git Context Extraction:** Reads `git status`, current branch/SHA, changed files, and unified `git diff` from the target sibling repo (automatically aggregating split child `.git` repos like `backend/` + `frontend/` when the parent directory isn't a single git repo).
 2. **Phase 0 — Preflight Prerequisites (Optional):** Runs setup/readiness checks (e.g., `docker compose up -d` or `pg_isready`) before tests or dev servers boot.
 3. **Phase 1 — Deterministic Gate (Fail-Fast):** Runs the project's own deterministic checks (`typecheck`, `lint`, `test`, `build`). Stops immediately if broken so AI tokens aren't wasted on failing builds.
 4. **Phase 2 — Service Lifecycle Manager:** Boots the project's API and/or web dev servers in isolated process groups, waits for HTTP healthchecks, buffers live `stdout`/`stderr` logs, and guarantees clean teardown on exit or `Ctrl+C`.
@@ -62,6 +62,7 @@ Adjust ports, healthcheck endpoints, environment variables, and the core user jo
 name: my-web-app
 path: ../my-web-app                  # Relative to testing-harness/ (or absolute path)
 baseBranch: main                     # Branch to diff against
+# gitRepos: [backend, frontend]      # Optional: explicit child git repos (auto-detected if omitted)
 
 preflight:                           # Optional Phase 0: ensure DB/Docker prerequisites are ready
   - name: postgres-ready

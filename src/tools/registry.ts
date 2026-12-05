@@ -181,6 +181,43 @@ export class ToolRegistry {
         },
       },
       {
+        name: 'browser_select',
+        description: 'Select an option in an HTML <select> dropdown by value or visible label.',
+        parametersJsonSchema: {
+          type: 'object',
+          properties: {
+            selector: { type: 'string', description: 'Playwright selector for the <select> element' },
+            value: { type: 'string', description: 'Option value attribute to select' },
+            label: { type: 'string', description: 'Visible option label text to select (if value is not provided)' },
+            session: { type: 'string', description: 'Optional browser session name (defaults to "default")' },
+          },
+          required: ['selector'],
+        },
+      },
+      {
+        name: 'browser_wait_for',
+        description:
+          'Wait for an async UI condition (a selector, visible text, URL substring, or a short debounce/polling delay) before inspecting the page.',
+        parametersJsonSchema: {
+          type: 'object',
+          properties: {
+            selector: { type: 'string', description: 'Wait until this selector reaches the requested state' },
+            text: { type: 'string', description: 'Wait until visible text matching this string appears (or hides)' },
+            urlContains: { type: 'string', description: 'Wait until the page URL contains this substring' },
+            state: {
+              type: 'string',
+              enum: ['visible', 'hidden', 'attached', 'detached'],
+              description: 'Target state for selector/text waits (defaults to "visible")',
+            },
+            timeoutMs: {
+              type: 'integer',
+              description: 'Timeout in ms (default 8000, max 20000; if no selector/text/urlContains is given, pauses up to 10000ms)',
+            },
+            session: { type: 'string', description: 'Optional browser session name (defaults to "default")' },
+          },
+        },
+      },
+      {
         name: 'browser_screenshot',
         description: 'Capture a full-page PNG screenshot of the current browser page for visual inspection and report evidence.',
         parametersJsonSchema: {
@@ -365,6 +402,32 @@ export class ToolRegistry {
         const res = await this.browser.press(String(args.key ?? ''), session);
         return { ok: true, result: res };
       }
+      case 'browser_select': {
+        const session = typeof args.session === 'string' ? args.session : undefined;
+        const value = typeof args.value === 'string' ? args.value : undefined;
+        const label = typeof args.label === 'string' ? args.label : undefined;
+        const res = await this.browser.select(String(args.selector ?? ''), { value, label }, session);
+        return { ok: true, result: res };
+      }
+      case 'browser_wait_for': {
+        const session = typeof args.session === 'string' ? args.session : undefined;
+        const validStates = new Set(['visible', 'hidden', 'attached', 'detached']);
+        const state =
+          typeof args.state === 'string' && validStates.has(args.state)
+            ? (args.state as 'visible' | 'hidden' | 'attached' | 'detached')
+            : undefined;
+        const res = await this.browser.waitFor(
+          {
+            selector: typeof args.selector === 'string' ? args.selector : undefined,
+            text: typeof args.text === 'string' ? args.text : undefined,
+            urlContains: typeof args.urlContains === 'string' ? args.urlContains : undefined,
+            state,
+            timeoutMs: typeof args.timeoutMs === 'number' ? args.timeoutMs : undefined,
+          },
+          session,
+        );
+        return { ok: true, result: res };
+      }
       case 'browser_screenshot': {
         const session = typeof args.session === 'string' ? args.session : undefined;
         const shot = await this.browser.screenshot(String(args.name ?? 'capture'), session);
@@ -438,6 +501,10 @@ export class ToolRegistry {
         return `Snapshot of ${output.result.url} (${Array.isArray(output.result.interactiveElements) ? output.result.interactiveElements.length : 0} controls)`;
       case 'browser_screenshot':
         return `Saved screenshot ${output.result.filePath}`;
+      case 'browser_select':
+        return `Selected ${JSON.stringify(output.result.selectedValues)} in ${output.result.selector}`;
+      case 'browser_wait_for':
+        return `Waited for ${output.result.matched} (${output.result.durationMs}ms)`;
       case 'browser_reset_session':
         return `Reset browser session "${output.result.session}"`;
       case 'submit_verdict':

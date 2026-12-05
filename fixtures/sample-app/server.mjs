@@ -55,15 +55,31 @@ function renderHtml() {
   <div id="error-banner" role="alert"></div>
   <form id="task-form">
     <input id="task-input" name="title" type="text" placeholder="Add a new task..." />
+    <select id="priority-select" name="priority" aria-label="Priority">
+      <option value="normal">Normal</option>
+      <option value="high">High Priority</option>
+      <option value="low">Low Priority</option>
+    </select>
     <button id="add-task-btn" type="submit">Add Task</button>
   </form>
+  <div id="async-status" aria-live="polite"></div>
   <ul id="task-list"></ul>
   <script>
     ${injectBug ? 'console.error("Injected UI regression error");' : ''}
     const listEl = document.getElementById('task-list');
     const formEl = document.getElementById('task-form');
     const inputEl = document.getElementById('task-input');
+    const priorityEl = document.getElementById('priority-select');
+    const asyncStatusEl = document.getElementById('async-status');
     const errorEl = document.getElementById('error-banner');
+
+    priorityEl.addEventListener('change', () => {
+      asyncStatusEl.textContent = '';
+      const chosen = priorityEl.value;
+      setTimeout(() => {
+        asyncStatusEl.textContent = 'Filter synced: ' + chosen;
+      }, 300);
+    });
 
     async function loadTasks() {
       const res = await fetch('/api/tasks');

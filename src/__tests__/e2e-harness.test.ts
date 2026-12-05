@@ -377,4 +377,60 @@ describe('End-to-end harness orchestrator', () => {
     expect(report.exploratory).toBeUndefined();
     expect(report.error).toContain('db-ready');
   });
+
+  it('supports browser_select on <select> dropdowns and browser_wait_for on async UI updates', async () => {
+    const port = await getFreePort();
+    const reportsRoot = makeTempReportsDir();
+    const config = buildFixtureConfig(port);
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    const spaProvider = new MockAgentProvider({
+      script: async (input) => {
+        await input.tools.execute(1, 'browser_navigate', { url: baseUrl });
+
+        // Snapshot includes <select> options so the agent can discover valid values/labels
+        const snap = await input.tools.execute(2, 'browser_snapshot', {});
+        expect(snap.ok).toBe(true);
+        const controls = snap.result.interactiveElements as Array<{
+          id: string | null;
+          options?: Array<{ value: string; label: string }>;
+        }>;
+        const selectCtrl = controls.find((c) => c.id === 'priority-select');
+        expect(selectCtrl?.options?.map((o) => o.value)).toEqual(['normal', 'high', 'low']);
+
+        // Select by label and wait for the 300ms async status update
+        const selRes = await input.tools.execute(3, 'browser_select', {
+          selector: '#priority-select',
+          label: 'High Priority',
+        });
+        expect(selRes.ok).toBe(true);
+        expect(selRes.result.selectedValues).toEqual(['high']);
+
+        const waitRes = await input.tools.execute(4, 'browser_wait_for', {
+          text: 'Filter synced: high',
+          timeoutMs: 5_000,
+        });
+        expect(waitRes.ok).toBe(true);
+        expect(String(waitRes.result.matched)).toContain('text:Filter synced: high');
+
+        return {
+          status: 'pass',
+          summary: 'Verified <select> dropdown selection and async UI wait.',
+          testedScenarios: [
+            { name: 'Select priority and wait for async status', outcome: 'pass', notes: 'Observed synced state' },
+          ],
+          findings: [],
+          recommendedRegressionTests: [],
+        };
+      },
+    });
+
+    const report = await runHarness(config, {
+      reportsRoot,
+      agentProvider: spaProvider,
+    });
+
+    expect(report.overallStatus).toBe('pass');
+    expect(report.exitCode).toBe(0);
+  });
 });

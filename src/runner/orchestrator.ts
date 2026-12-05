@@ -71,6 +71,7 @@ export async function runHarness(
   const git = await extractGitContext(config.resolvedProjectPath, {
     baseBranch: config.manifest.baseBranch,
     diffRef: options.diffRef,
+    gitRepos: config.manifest.gitRepos,
   });
 
   const runId = makeRunId(git.shortSha);
