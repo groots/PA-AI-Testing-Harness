@@ -2,6 +2,20 @@
   "name": "testing-harness",
   "version": "0.1.0",
   "description": "Centralized, zero-touch AI testing harness for sibling full-stack/web repositories",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/groots/PA-AI-Testing-Harness.git"
+  },
+  "keywords": [
+    "testing",
+    "qa",
+    "ai-agents",
+    "playwright",
+    "gemini",
+    "e2e",
+    "verification-harness"
+  ],
   "type": "module",
   "bin": {
     "harness": "./dist/cli.js"

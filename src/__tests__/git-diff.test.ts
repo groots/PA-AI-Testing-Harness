@@ -45,7 +45,7 @@ describe('git diff extractor (single & split child repos)', () => {
     // Modify backend working tree and commit on a feature branch in frontend
     fs.writeFileSync(path.join(backendDir, 'server.ts'), 'export const port = 5001;\n', 'utf8');
     execFileSync('git', ['checkout', '-b', 'feat/map'], { cwd: frontendDir, stdio: 'ignore' });
-    fs.writeFileSync(path.join(frontendDir, 'App.tsx'), 'export const title = "MeetingSpot";\n', 'utf8');
+    fs.writeFileSync(path.join(frontendDir, 'App.tsx'), 'export const title = "MyApp";\n', 'utf8');
     execFileSync('git', ['add', '.'], { cwd: frontendDir, stdio: 'ignore' });
     execFileSync('git', ['commit', '-m', 'update title'], { cwd: frontendDir, stdio: 'ignore' });
 
@@ -58,7 +58,7 @@ describe('git diff extractor (single & split child repos)', () => {
     expect(ctx.diff).toContain('=== Sub-repo: backend');
     expect(ctx.diff).toContain('=== Sub-repo: frontend');
     expect(ctx.diff).toContain('+export const port = 5001;');
-    expect(ctx.diff).toContain('+export const title = "MeetingSpot";');
+    expect(ctx.diff).toContain('+export const title = "MyApp";');
 
     expect(await hasPendingChanges(wrapper, 'main')).toBe(true);
   });

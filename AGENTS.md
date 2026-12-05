@@ -4,7 +4,7 @@ This repository is an **independent, external verification harness** designed to
 
 ## 1. Rules for AI Agents Working on a Sibling / Target Project
 
-If your active workspace or task is a **different project** (e.g., `../my-app`, `../smartermeetings`, `../meetingspot`) and you are inspecting or running this harness:
+If your active workspace or task is a **different project** (e.g., `../my-app`, `../web-client`, `../api-service`) and you are inspecting or running this harness:
 
 - **DO NOT create, edit, or delete any file inside this repository** — including `src/`, `projects/*.yaml`, helper scripts, `package.json`, or `.env`.
 - **DO NOT weaken journeys, skip checks, or patch `src/`** to make a sibling project pass.

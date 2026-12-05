@@ -49,7 +49,8 @@
 
 - [ ] **Additional `AgentProvider` backends:** Add Anthropic and OpenAI / OpenAI-compatible (OpenRouter, Ollama) providers alongside Gemini behind `src/agent/provider.ts`.
 - [ ] **CI & PR integration:** Add `harness format-pr <report.json>` for sticky GitHub PR comments plus a reusable GitHub Actions workflow example.
-- [ ] **Repository CI & showcase:** Add `.github/workflows/ci.yml` to run `typecheck`, `build`, and `npm test` on PRs to this repo, and embed an anonymized real `report.md` example + screenshot in `README.md`.
+- [x] **Repository CI:** GitHub Actions workflow (`.github/workflows/ci.yml`) running `typecheck`, `build`, and `npm test` on pushes and PRs.
+- [ ] **README showcase:** Embed an anonymized real `report.md` example and screenshot in `README.md`.
 
 ---
 
