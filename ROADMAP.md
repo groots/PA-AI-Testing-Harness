@@ -8,7 +8,7 @@
 - [x] Hybrid 4-phase pipeline: Git diff extraction → `preflight` hooks → fail-fast `deterministic` gate → managed `services` lifecycle → read-only AI exploratory agent
 - [x] Sandboxed read-only FS tools (path jail + `.env` blocking), origin-restricted `http_request` with named `cookieSession` jars & `getSetCookie()`, and multi-user Playwright browser `session` contexts (`browser_wait_for`, `browser_select`, `browser_reset_session`, multimodal screenshots)
 - [x] Automatic split child git-repo diff aggregation (e.g., `backend/` + `frontend/` repos under one project folder, or explicit `gitRepos` list)
-- [x] Pluggable `AgentProvider` interface with `@google/genai` (`gemini-3.5-flash-lite` default + automatic 429/503 exponential backoff) and offline `MockAgentProvider`
+- [x] Pluggable `AgentProvider` interface with **Gemini** (`@google/genai`), **Anthropic** (`@anthropic-ai/sdk`), and **OpenAI / OpenAI-compatible** (`openai` SDK for OpenAI, OpenRouter, Groq, Ollama), single-key auto-detection, shared 429/503/529 exponential backoff, and offline `MockAgentProvider`
 - [x] Evidence-backed reporting (`report.md`, `report.json`, service logs, screenshots) with CI/hook-friendly exit codes (`0`, `1`, `2`)
 
 ---
@@ -47,7 +47,7 @@
 
 *Focus: Features that expand usefulness for both our repos and the broader community.*
 
-- [ ] **Additional `AgentProvider` backends:** Add Anthropic and OpenAI / OpenAI-compatible (OpenRouter, Ollama) providers alongside Gemini behind `src/agent/provider.ts`.
+- [x] **Additional `AgentProvider` backends:** Shipped Anthropic (`@anthropic-ai/sdk`) and OpenAI / OpenAI-compatible (`openai` SDK — supports OpenRouter, Groq, and local Ollama) alongside Gemini behind `src/agent/provider.ts`.
 - [ ] **CI & PR integration:** Add `harness format-pr <report.json>` for sticky GitHub PR comments plus a reusable GitHub Actions workflow example.
 - [x] **Repository CI:** GitHub Actions workflow (`.github/workflows/ci.yml`) running `typecheck`, `build`, and `npm test` on pushes and PRs.
 - [ ] **README showcase:** Embed an anonymized real `report.md` example and screenshot in `README.md`.

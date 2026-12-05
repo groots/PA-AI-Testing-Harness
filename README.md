@@ -13,7 +13,7 @@ Every `harness run` executes a four-phase hybrid pipeline:
 2. **Phase 0 — Preflight Prerequisites (Optional):** Runs setup/readiness checks (e.g., `docker compose up -d` or `pg_isready`) before tests or dev servers boot.
 3. **Phase 1 — Deterministic Gate (Fail-Fast):** Runs the project's own deterministic checks (`typecheck`, `lint`, `test`, `build`). Stops immediately if broken so AI tokens aren't wasted on failing builds.
 4. **Phase 2 — Service Lifecycle Manager:** Boots the project's API and/or web dev servers in isolated process groups, waits for HTTP healthchecks, buffers live `stdout`/`stderr` logs, and guarantees clean teardown on exit or `Ctrl+C`.
-5. **Phase 3 — AI Exploratory Testing (`@google/genai`):** Dispatches a strictly **read-only** Gemini agent equipped with path-jailed file readers, service log inspection, origin-restricted HTTP requests (with optional per-user cookie jars), and headless Chromium (Playwright) browser tools supporting isolated multi-user sessions and multimodal screenshot inspection.
+5. **Phase 3 — AI Exploratory Testing (Multi-Provider: Gemini, Anthropic, OpenAI / Ollama):** Dispatches a strictly **read-only** exploratory QA agent equipped with path-jailed file readers, service log inspection, origin-restricted HTTP requests (with optional per-user cookie jars & Bearer tokens), and headless Chromium (Playwright) browser tools supporting isolated multi-user sessions and multimodal screenshot inspection.
 6. **Phase 4 — Evidence-Backed Reporting:** Prints a concise terminal summary and saves `report.md`, `report.json`, service logs, and PNG screenshots under `reports/<project>/<run-id>/`.
 
 ---
@@ -26,12 +26,21 @@ npx playwright install chromium
 cp .env.example .env
 ```
 
-Edit `.env` and add your Gemini API key:
+Edit `.env` and add credentials for **any one** supported LLM provider (if only one provider is configured, the harness auto-detects it):
 
 ```dotenv
+# Option 1: Google Gemini (default when multiple keys are set)
 GEMINI_API_KEY=your-gemini-api-key-here
-# Optional: override the default model (defaults to gemini-3.5-flash-lite)
 # GEMINI_MODEL=gemini-3.5-flash-lite
+
+# Option 2: Anthropic (Claude)
+# ANTHROPIC_API_KEY=your-anthropic-api-key-here
+# ANTHROPIC_MODEL=claude-sonnet-4-5
+
+# Option 3: OpenAI / OpenRouter / local Ollama
+# OPENAI_API_KEY=your-openai-api-key-here
+# OPENAI_MODEL=gpt-4o-mini
+# OPENAI_BASE_URL=http://localhost:11434/v1
 ```
 
 Verify your installation using the built-in sample app fixture (no API key needed for `--skip-agent`):
@@ -173,10 +182,20 @@ npm run harness -- run my-web-app --diff-ref HEAD~2
 npm run harness -- run my-web-app --diff-ref origin/develop...HEAD
 ```
 
-### Use a different model or larger step budget for complex changes
+### Switch LLM providers, models, or local Ollama
 
 ```bash
-npm run harness -- run my-web-app --model gemini-3.5-pro --max-steps 35
+# Use Anthropic Claude
+npm run harness -- run my-web-app --provider anthropic --model claude-sonnet-4-5
+
+# Use OpenAI
+npm run harness -- run my-web-app --provider openai --model gpt-4o-mini
+
+# Use local Ollama (pass --no-vision for text-only models)
+npm run harness -- run my-web-app --provider openai --base-url http://localhost:11434/v1 --model qwen2.5-coder:14b --no-vision
+
+# Deeper Gemini model with larger step budget
+npm run harness -- run my-web-app --provider gemini --model gemini-3.5-pro --max-steps 35
 ```
 
 ---
@@ -229,7 +248,10 @@ When the AI agent verifies a new feature or catches a bug, check the **Recommend
 - `--continue-on-error` — Run all deterministic steps instead of stopping at the first failure.
 - `--spec <textOrFile>` — Feature description or path to a spec file to focus verification.
 - `--diff-ref <ref>` — Override git diff base ref (e.g., `main...HEAD`, `HEAD~1`).
-- `--model <name>` — Override Gemini model (defaults to `GEMINI_MODEL` or `gemini-3.5-flash-lite`).
+- `--provider <name>` — Select LLM provider (`gemini`, `anthropic`, or `openai`). Auto-detects when only one provider key is set in `.env`.
+- `--model <name>` — Override LLM model (defaults: `gemini-3.5-flash-lite`, `claude-sonnet-4-5`, `gpt-4o-mini`).
+- `--base-url <url>` — Override API base URL (e.g., OpenRouter or local Ollama `http://localhost:11434/v1`).
+- `--no-vision` — Disable inline PNG screenshot attachments for text-only models (screenshots still save to `reports/`).
 - `--max-steps <n>` — Override maximum agent tool-calling turns.
 - `--strict` — Exit with code `1` on `warn` verdicts as well as `fail`.
 - `--json` — Emit structured JSON report(s) to `stdout` (ideal for scripts, hooks, or CI).

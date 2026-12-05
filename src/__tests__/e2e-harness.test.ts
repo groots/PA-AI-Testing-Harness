@@ -63,6 +63,7 @@ function buildFixtureConfig(port: number, extraEnv: Record<string, string> = {})
       ],
       exploratory: {
         enabled: true,
+        vision: true,
         maxSteps: 15,
         allowedOrigins: [url],
         journeys: [

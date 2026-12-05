@@ -22,7 +22,10 @@ export type ServiceConfig = z.infer<typeof ServiceConfigSchema>;
 
 export const ExploratoryConfigSchema = z.object({
   enabled: z.boolean().default(true),
+  provider: z.enum(['gemini', 'anthropic', 'openai']).optional(),
   model: z.string().optional(),
+  baseUrl: z.string().url().optional(),
+  vision: z.boolean().default(true),
   maxSteps: z.number().int().min(2).max(100).default(25),
   allowedOrigins: z.array(z.string().url()).default([]),
   journeys: z.array(z.string().min(1)).default([]),

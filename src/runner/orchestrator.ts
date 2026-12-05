@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { GeminiAgentProvider } from '../agent/gemini-provider.js';
-import { AgentProvider } from '../agent/provider.js';
+import { createAgentProvider } from '../agent/factory.js';
+import { AgentProvider, ProviderName } from '../agent/provider.js';
 import { LoadedProjectConfig } from '../config/schema.js';
 import { extractGitContext } from '../git/diff.js';
 import { writeReportFiles } from '../reporting/reporter.js';
@@ -28,7 +28,10 @@ export interface HarnessRunOptions {
   continueOnError?: boolean;
   specText?: string;
   diffRef?: string;
+  provider?: ProviderName;
   model?: string;
+  baseUrl?: string;
+  vision?: boolean;
   maxSteps?: number;
   strict?: boolean;
   agentProvider?: AgentProvider;
@@ -151,8 +154,11 @@ export async function runHarness(
     try {
       const provider =
         options.agentProvider ??
-        new GeminiAgentProvider({
+        createAgentProvider({
+          explicitProvider: options.provider,
+          manifestProvider: config.manifest.exploratory.provider,
           model: options.model ?? config.manifest.exploratory.model,
+          baseUrl: options.baseUrl ?? config.manifest.exploratory.baseUrl,
         });
 
       if (config.manifest.services.length > 0) {
@@ -180,6 +186,7 @@ export async function runHarness(
         serviceUrls,
         maxSteps: options.maxSteps ?? config.manifest.exploratory.maxSteps,
         model: options.model ?? config.manifest.exploratory.model,
+        vision: options.vision ?? config.manifest.exploratory.vision,
         tools,
       });
     } catch (err) {

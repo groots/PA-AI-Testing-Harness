@@ -4,6 +4,8 @@ import path from 'node:path';
 import { Command } from 'commander';
 import dotenv from 'dotenv';
 import YAML from 'yaml';
+import { isProviderName, VALID_PROVIDERS } from './agent/factory.js';
+import { ProviderName } from './agent/provider.js';
 import { listProjectConfigs, loadProjectConfig } from './config/loader.js';
 import { ProjectManifest } from './config/schema.js';
 import { hasPendingChanges } from './git/diff.js';
@@ -88,6 +90,7 @@ function buildStarterManifest(targetPath: string, customName?: string): ProjectM
     services,
     exploratory: {
       enabled: true,
+      vision: true,
       maxSteps: 25,
       allowedOrigins: services.map((s) => s.url),
       journeys: [
@@ -208,7 +211,10 @@ program
   .option('--continue-on-error', 'Run all deterministic steps even if an earlier step fails', false)
   .option('--spec <textOrFile>', 'Feature description or path to a spec file to focus agent verification')
   .option('--diff-ref <ref>', 'Override git diff comparison ref (e.g. main...HEAD or HEAD~1)')
-  .option('--model <model>', 'Override Gemini model name (default: gemini-3.5-flash-lite)')
+  .option('--provider <provider>', `LLM provider (${VALID_PROVIDERS.join(' | ')})`)
+  .option('--model <model>', 'Override LLM model name')
+  .option('--base-url <url>', 'Override API base URL (e.g., OpenRouter or local Ollama http://localhost:11434/v1)')
+  .option('--no-vision', 'Disable inline PNG screenshot attachments for text-only models (screenshots still save to reports/)')
   .option('--max-steps <n>', 'Override max agent tool-calling steps', (v) => Number.parseInt(v, 10))
   .option('--strict', 'Exit with code 1 on "warn" verdicts as well as "fail"', false)
   .option('--json', 'Output structured JSON report(s) to stdout', false)
@@ -225,7 +231,10 @@ program
         continueOnError?: boolean;
         spec?: string;
         diffRef?: string;
+        provider?: string;
         model?: string;
+        baseUrl?: string;
+        vision?: boolean;
         maxSteps?: number;
         strict?: boolean;
         json?: boolean;
@@ -269,6 +278,17 @@ program
           targets.push(loadProjectConfig(project, { projectsDir, harnessRoot }));
         }
 
+        let explicitProvider: ProviderName | undefined;
+        if (opts.provider) {
+          const normalized = opts.provider.trim().toLowerCase();
+          if (!isProviderName(normalized)) {
+            throw new Error(
+              `Invalid --provider "${opts.provider}". Expected one of: ${VALID_PROVIDERS.join(', ')}.`,
+            );
+          }
+          explicitProvider = normalized;
+        }
+
         const specText = readSpecOption(opts.spec);
         const reports = [];
         let worstExitCode: 0 | 1 | 2 = 0;
@@ -283,7 +303,10 @@ program
             continueOnError: opts.continueOnError,
             specText,
             diffRef: opts.diffRef,
+            provider: explicitProvider,
             model: opts.model,
+            baseUrl: opts.baseUrl,
+            vision: opts.vision === false ? false : undefined,
             maxSteps: opts.maxSteps,
             strict: opts.strict,
             onProgress: opts.json ? undefined : (msg) => console.error(`[harness] ${msg}`),

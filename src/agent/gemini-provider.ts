@@ -8,78 +8,18 @@ import {
 import { ExploratoryVerdict } from '../types.js';
 import { buildSystemPrompt, buildTaskPrompt } from './prompts.js';
 import { AgentProvider, AgentRunInput } from './provider.js';
+import {
+  callWithRetry,
+  isRetryableProviderError,
+  parseRetryDelayMs,
+  RetryOptions,
+} from './retry.js';
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
-export interface RetryOptions {
-  maxRetries?: number;
-  baseDelayMs?: number;
-  maxDelayMs?: number;
-  sleep?: (ms: number) => Promise<void>;
-  onRetry?: (attempt: number, delayMs: number, reason: string) => void;
-}
-
-export function isRetryableGeminiError(err: unknown): boolean {
-  if (!err || typeof err !== 'object') return false;
-  const record = err as { status?: number; code?: number; message?: string };
-  if (record.status === 429 || record.status === 503 || record.code === 429 || record.code === 503) {
-    return true;
-  }
-  const msg = String(record.message ?? err).toUpperCase();
-  return (
-    msg.includes('429') ||
-    msg.includes('503') ||
-    msg.includes('RESOURCE_EXHAUSTED') ||
-    msg.includes('UNAVAILABLE') ||
-    msg.includes('RATE LIMIT') ||
-    msg.includes('TOO MANY REQUESTS') ||
-    msg.includes('OVERLOADED')
-  );
-}
-
-export function parseRetryDelayMs(err: unknown): number | null {
-  const msg = err instanceof Error ? err.message : String(err ?? '');
-  // Matches hints like "retry in 12.5s", "retryDelay": "15s", or "Retry-After: 20"
-  const secMatch =
-    msg.match(/retry(?:\s+in|Delay["']?\s*[:=]\s*["']?)\s*(\d+(?:\.\d+)?)\s*s/i) ??
-    msg.match(/retry-after["']?\s*[:=]\s*["']?(\d+(?:\.\d+)?)/i);
-  if (secMatch) {
-    const secs = Number(secMatch[1]);
-    if (!Number.isNaN(secs) && secs > 0) {
-      return Math.ceil(secs * 1000);
-    }
-  }
-  return null;
-}
-
-export async function callWithRetry<T>(
-  fn: () => Promise<T>,
-  options: RetryOptions = {},
-): Promise<T> {
-  const maxRetries = options.maxRetries ?? 4;
-  const baseDelayMs = options.baseDelayMs ?? 3_000;
-  const maxDelayMs = options.maxDelayMs ?? 60_000;
-  const sleep = options.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
-
-  let attempt = 0;
-  while (true) {
-    try {
-      return await fn();
-    } catch (err) {
-      if (attempt >= maxRetries || !isRetryableGeminiError(err)) {
-        throw err;
-      }
-      attempt += 1;
-      const hintedMs = parseRetryDelayMs(err);
-      const expBackoffMs = baseDelayMs * Math.pow(2, attempt - 1);
-      const jitterMs = Math.floor(Math.random() * 500);
-      const delayMs = Math.min(maxDelayMs, Math.max(hintedMs ?? 0, expBackoffMs) + jitterMs);
-      const reason = err instanceof Error ? err.message.slice(0, 120) : String(err);
-      options.onRetry?.(attempt, delayMs, reason);
-      await sleep(delayMs);
-    }
-  }
-}
+export { callWithRetry, parseRetryDelayMs };
+export type { RetryOptions };
+export const isRetryableGeminiError = isRetryableProviderError;
 
 export class GeminiAgentProvider implements AgentProvider {
   readonly name = 'gemini';
@@ -100,6 +40,7 @@ export class GeminiAgentProvider implements AgentProvider {
   async run(input: AgentRunInput): Promise<ExploratoryVerdict> {
     const startedAt = Date.now();
     const model = input.model ?? this.defaultModel;
+    const visionEnabled = input.vision !== false;
     const ai = new GoogleGenAI({ apiKey: this.apiKey });
 
     const functionDeclarations: FunctionDeclaration[] = input.tools
@@ -179,7 +120,6 @@ export class GeminiAgentProvider implements AgentProvider {
 
       const calls = response.functionCalls ?? [];
       if (calls.length === 0) {
-        // Model replied with plain text without calling a tool — prompt it to submit_verdict.
         contents.push({
           role: 'user',
           parts: [
@@ -221,7 +161,7 @@ export class GeminiAgentProvider implements AgentProvider {
           },
         });
 
-        if (execOut.attachments) {
+        if (visionEnabled && execOut.attachments) {
           for (const attachment of execOut.attachments) {
             if (attachment.label) {
               attachmentParts.push({ text: attachment.label });
