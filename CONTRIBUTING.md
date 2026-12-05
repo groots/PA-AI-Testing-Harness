@@ -2,6 +2,13 @@
 
 Thanks for your interest in contributing! This project is designed as a **centralized, strictly read-only, project-agnostic AI testing harness** that validates sibling full-stack repositories without touching their codebases.
 
+## Issues vs. Pull Requests
+
+Both are welcome:
+
+- **Small bug fixes, doc tweaks, or obvious improvements:** Feel free to open a Pull Request directly.
+- **New features, new tools/providers, or design changes:** Please open an Issue first so we can align on the approach before you invest time implementing it.
+
 ## Core Design Principles
 
 Please keep these principles in mind when proposing changes:
