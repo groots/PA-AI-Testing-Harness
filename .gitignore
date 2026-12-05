@@ -1,0 +1,11 @@
+node_modules/
+dist/
+reports/
+.env
+.env.local
+.DS_Store
+*.log
+
+# Keep private sibling project manifests & helper scripts untracked by default
+projects/*
+!projects/sample-app.yaml

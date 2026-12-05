@@ -1,0 +1,27 @@
+name: sample-app
+path: ./fixtures/sample-app
+baseBranch: main
+
+deterministic:
+  - name: unit-tests
+    command: npm test
+    timeoutMs: 30000
+
+services:
+  - name: web
+    command: npm start
+    url: http://127.0.0.1:4173
+    healthcheck: http://127.0.0.1:4173/health
+    startupTimeoutMs: 15000
+    env:
+      PORT: "4173"
+
+exploratory:
+  enabled: true
+  maxSteps: 15
+  allowedOrigins:
+    - http://127.0.0.1:4173
+  journeys:
+    - "Home page renders Sample Task Board with zero console or uncaught page errors"
+    - "User can add a new task in the UI, see it rendered, and delete it"
+    - "POST /api/tasks returns 400 (not 500) on empty title or malformed JSON"

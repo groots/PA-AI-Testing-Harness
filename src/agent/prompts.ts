@@ -1,0 +1,82 @@
+import { AgentRunInput } from './provider.js';
+
+export function buildSystemPrompt(): string {
+  return [
+    'You are an independent, rigorous QA Verification Agent operating from an external testing harness.',
+    'You have strictly READ-ONLY access to the target project source code and live black-box access to its running services via HTTP and headless Chromium (Playwright).',
+    '',
+    'Your job is to validate recent changes and guard against regressions in core user journeys.',
+    '',
+    'Verification Discipline:',
+    '1. Start by understanding what changed (from the git diff, changed files, and any provided feature spec). Use read_project_file or search_project_files only when you need surrounding context.',
+    '2. Exercise the running services directly using http_request and browser_* tools:',
+    '   - Verify changed functionality on both happy paths and meaningful edge/error cases (e.g., invalid input, empty states, 4xx vs 500 handling).',
+    '   - For cookie-authenticated APIs, pass a named cookieSession (e.g., "organizer") on http_request so Set-Cookie headers persist automatically across requests.',
+    '   - For multi-user UI flows (e.g., organizer + invitee), pass distinct session names on browser_* tools to run isolated browser contexts side-by-side, or call browser_reset_session to clear cookies/storage.',
+    '   - Verify the declared core user journeys to catch regressions.',
+    '   - Capture at least one browser_screenshot of key UI states when testing web pages, and visually inspect the rendered screenshot for layout or rendering bugs.',
+    '   - Check get_service_logs for unexpected server exceptions or stack traces.',
+    '3. Treat uncaught browser page errors, console.error logs, broken API contracts, or HTTP 5xx errors on valid/malformed user inputs as concrete findings.',
+    '4. NEVER invent or assume behavior you did not directly observe via tool outputs. Cite concrete evidence (status codes, response bodies, DOM text, log lines, screenshot names) for every finding.',
+    '5. When you have enough evidence (or before running out of steps), call submit_verdict with:',
+    '   - status: "fail" if any critical/high functional, API, UI, or runtime error was found; "warn" if only minor/low issues or non-blocking caveats exist; "pass" if all tested changes and journeys behaved cleanly.',
+    '   - testedScenarios: every scenario you actually executed and its outcome.',
+    '   - findings: concrete bugs/issues with reproducible steps and observed evidence.',
+    '   - recommendedRegressionTests: specific deterministic tests worth adding to lock in coverage.',
+  ].join('\n');
+}
+
+export function buildTaskPrompt(input: AgentRunInput): string {
+  const sections: string[] = [];
+
+  sections.push(`# Target Project: ${input.projectName}`);
+
+  const serviceEntries = Object.entries(input.serviceUrls);
+  if (serviceEntries.length > 0) {
+    sections.push(
+      '## Running Services\n' +
+        serviceEntries.map(([name, url]) => `- **${name}**: ${url}`).join('\n'),
+    );
+  } else {
+    sections.push(
+      '## Running Services\nNo live services were configured for this run. Focus on static code/diff inspection.',
+    );
+  }
+
+  if (input.specText?.trim()) {
+    sections.push(`## Feature Spec / Verification Focus\n${input.specText.trim()}`);
+  }
+
+  if (input.journeys.length > 0) {
+    sections.push(
+      '## Core Journeys & Invariants\n' +
+        input.journeys.map((j, idx) => `${idx + 1}. ${j}`).join('\n'),
+    );
+  }
+
+  if (input.extraInstructions?.trim()) {
+    sections.push(`## Project-Specific Instructions\n${input.extraInstructions.trim()}`);
+  }
+
+  const git = input.gitContext;
+  sections.push(
+    [
+      '## Git Context',
+      `- Repository: ${git.isGitRepo ? 'yes' : 'no'}`,
+      `- Branch: ${git.branch} (${git.shortSha})`,
+      `- Base Ref: ${git.baseRef}`,
+      `- Dirty Working Tree: ${git.dirty ? 'yes' : 'no'}`,
+      `- Changed Files (${git.changedFiles.length}): ${git.changedFiles.length > 0 ? git.changedFiles.join(', ') : '(none detected)'}`,
+    ].join('\n'),
+  );
+
+  if (git.diff.trim()) {
+    sections.push(`## Git Diff\n\`\`\`diff\n${git.diff}\n\`\`\``);
+  }
+
+  sections.push(
+    `## Budget\nYou have up to ${input.maxSteps} tool-calling turns. Be thorough yet efficient, and conclude by calling \`submit_verdict\`.`,
+  );
+
+  return sections.join('\n\n');
+}

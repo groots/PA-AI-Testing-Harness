@@ -1,0 +1,232 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { GeminiAgentProvider } from '../agent/gemini-provider.js';
+import { AgentProvider } from '../agent/provider.js';
+import { LoadedProjectConfig } from '../config/schema.js';
+import { extractGitContext } from '../git/diff.js';
+import { writeReportFiles } from '../reporting/reporter.js';
+import { ToolRegistry } from '../tools/registry.js';
+import {
+  DeterministicPhaseResult,
+  ExploratoryVerdict,
+  HarnessRunReport,
+  OverallRunStatus,
+  ScreenshotRecord,
+  ServiceBootSummary,
+  ToolCallTrace,
+} from '../types.js';
+import { runDeterministicPhase } from './deterministic.js';
+import { ServiceLifecycleManager } from './lifecycle.js';
+
+export interface HarnessRunOptions {
+  harnessRoot?: string;
+  reportsRoot?: string;
+  skipPreflight?: boolean;
+  skipDeterministic?: boolean;
+  skipAgent?: boolean;
+  forceAgent?: boolean;
+  continueOnError?: boolean;
+  specText?: string;
+  diffRef?: string;
+  model?: string;
+  maxSteps?: number;
+  strict?: boolean;
+  agentProvider?: AgentProvider;
+  onProgress?: (message: string) => void;
+}
+
+function makeRunId(shortSha: string): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp = [
+    now.getFullYear(),
+    pad(now.getMonth() + 1),
+    pad(now.getDate()),
+    '-',
+    pad(now.getHours()),
+    pad(now.getMinutes()),
+    pad(now.getSeconds()),
+  ].join('');
+  const cleanSha = shortSha.replace(/[^a-zA-Z0-9_-]/g, '') || 'local';
+  return `${stamp}-${cleanSha}`;
+}
+
+export async function runHarness(
+  config: LoadedProjectConfig,
+  options: HarnessRunOptions = {},
+): Promise<HarnessRunReport> {
+  const startedDate = new Date();
+  const startedMs = startedDate.getTime();
+  const harnessRoot = options.harnessRoot ?? process.cwd();
+  const reportsRoot = options.reportsRoot ?? path.resolve(harnessRoot, 'reports');
+  const progress = options.onProgress ?? (() => undefined);
+
+  if (!fs.existsSync(config.resolvedProjectPath)) {
+    throw new Error(
+      `Project directory does not exist for "${config.manifest.name}": ${config.resolvedProjectPath}`,
+    );
+  }
+
+  progress(`Extracting git context from ${config.resolvedProjectPath}...`);
+  const git = await extractGitContext(config.resolvedProjectPath, {
+    baseBranch: config.manifest.baseBranch,
+    diffRef: options.diffRef,
+  });
+
+  const runId = makeRunId(git.shortSha);
+  const reportDir = path.join(reportsRoot, config.manifest.name, runId);
+  const logsDir = path.join(reportDir, 'logs');
+  const screenshotsDir = path.join(reportDir, 'screenshots');
+  const reportMarkdownPath = path.join(reportDir, 'report.md');
+  const reportJsonPath = path.join(reportDir, 'report.json');
+  fs.mkdirSync(reportDir, { recursive: true });
+
+  // Phase 0: Preflight Prerequisites (e.g., DB readiness / docker compose up -d)
+  let preflight: DeterministicPhaseResult | undefined;
+  let preflightError: string | undefined;
+  if (config.manifest.preflight.length > 0 && !options.skipPreflight) {
+    progress(
+      `Running ${config.manifest.preflight.length} preflight check(s) for ${config.manifest.name}...`,
+    );
+    preflight = await runDeterministicPhase(
+      config.manifest.preflight,
+      config.resolvedProjectPath,
+      { continueOnError: false },
+    );
+    if (!preflight.passed) {
+      const failedStep = preflight.steps.find((s) => !s.passed);
+      preflightError = failedStep
+        ? `Preflight step "${failedStep.name}" failed (exit code ${failedStep.exitCode ?? 'n/a'}).`
+        : 'Preflight checks failed.';
+    }
+  } else if (config.manifest.preflight.length > 0 && options.skipPreflight) {
+    preflight = { skipped: true, passed: true, durationMs: 0, steps: [] };
+  }
+
+  // Phase 1: Deterministic Checks
+  let deterministic: DeterministicPhaseResult;
+  if (preflightError || options.skipDeterministic) {
+    deterministic = { skipped: true, passed: true, durationMs: 0, steps: [] };
+  } else {
+    progress(
+      `Running ${config.manifest.deterministic.length} deterministic check(s) for ${config.manifest.name}...`,
+    );
+    deterministic = await runDeterministicPhase(
+      config.manifest.deterministic,
+      config.resolvedProjectPath,
+      { continueOnError: options.continueOnError },
+    );
+  }
+
+  // Phase 2 & 3: Services + AI Exploratory Agent
+  const shouldRunAgent =
+    !preflightError &&
+    !options.skipAgent &&
+    config.manifest.exploratory.enabled &&
+    (deterministic.passed || Boolean(options.forceAgent));
+
+  let services: ServiceBootSummary[] = [];
+  let exploratory: ExploratoryVerdict | undefined;
+  let toolTrace: ToolCallTrace[] = [];
+  let screenshots: ScreenshotRecord[] = [];
+  let runtimeError: string | undefined = preflightError;
+
+  if (shouldRunAgent) {
+    const lifecycle = new ServiceLifecycleManager();
+    const tools = new ToolRegistry({
+      projectRoot: config.resolvedProjectPath,
+      allowedOrigins: config.effectiveAllowedOrigins,
+      screenshotsDir,
+      lifecycle,
+    });
+
+    try {
+      const provider =
+        options.agentProvider ??
+        new GeminiAgentProvider({
+          model: options.model ?? config.manifest.exploratory.model,
+        });
+
+      if (config.manifest.services.length > 0) {
+        progress(`Booting ${config.manifest.services.length} service(s)...`);
+        services = await lifecycle.startAll(
+          config.manifest.services,
+          config.resolvedProjectPath,
+          logsDir,
+        );
+      }
+
+      const serviceUrls: Record<string, string> = {};
+      for (const svc of config.manifest.services) {
+        serviceUrls[svc.name] = svc.url;
+      }
+
+      progress(`Running exploratory agent (${provider.name})...`);
+      exploratory = await provider.run({
+        projectName: config.manifest.name,
+        projectRoot: config.resolvedProjectPath,
+        gitContext: git,
+        specText: options.specText,
+        journeys: config.manifest.exploratory.journeys,
+        extraInstructions: config.manifest.exploratory.instructions,
+        serviceUrls,
+        maxSteps: options.maxSteps ?? config.manifest.exploratory.maxSteps,
+        model: options.model ?? config.manifest.exploratory.model,
+        tools,
+      });
+    } catch (err) {
+      runtimeError = err instanceof Error ? err.message : String(err);
+    } finally {
+      toolTrace = tools.getTraces();
+      screenshots = tools.getScreenshots();
+      await tools.dispose().catch(() => undefined);
+      await lifecycle.stopAll().catch(() => undefined);
+    }
+  }
+
+  let overallStatus: OverallRunStatus;
+  let exitCode: 0 | 1 | 2;
+
+  if (runtimeError) {
+    overallStatus = 'error';
+    exitCode = 2;
+  } else if (!deterministic.passed) {
+    overallStatus = 'fail';
+    exitCode = 1;
+  } else if (exploratory?.status === 'fail') {
+    overallStatus = 'fail';
+    exitCode = 1;
+  } else if (exploratory?.status === 'warn') {
+    overallStatus = 'warn';
+    exitCode = options.strict ? 1 : 0;
+  } else {
+    overallStatus = 'pass';
+    exitCode = 0;
+  }
+
+  const finishedDate = new Date();
+  const report: HarnessRunReport = {
+    runId,
+    projectName: config.manifest.name,
+    projectPath: config.resolvedProjectPath,
+    startedAt: startedDate.toISOString(),
+    finishedAt: finishedDate.toISOString(),
+    durationMs: finishedDate.getTime() - startedMs,
+    overallStatus,
+    exitCode,
+    git,
+    preflight,
+    deterministic,
+    services,
+    exploratory,
+    toolTrace,
+    screenshots,
+    reportDir,
+    reportMarkdownPath,
+    reportJsonPath,
+    error: runtimeError,
+  };
+
+  writeReportFiles(report);
+  return report;
+}

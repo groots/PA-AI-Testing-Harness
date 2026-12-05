@@ -1,0 +1,461 @@
+import {
+  ExploratoryVerdictPayload,
+  ExploratoryVerdictPayloadSchema,
+  ScreenshotRecord,
+  ToolCallTrace,
+} from '../types.js';
+import { ServiceLifecycleManager } from '../runner/lifecycle.js';
+import { BrowserToolSession } from './browser-tools.js';
+import { SandboxedFsTools } from './fs-tools.js';
+import { HttpClientSession } from './http-tool.js';
+
+export interface ToolDeclaration {
+  name: string;
+  description: string;
+  parametersJsonSchema: Record<string, unknown>;
+}
+
+export interface ToolExecutionOutput {
+  ok: boolean;
+  result: Record<string, unknown>;
+  attachments?: Array<{ mimeType: string; dataBase64: string; label?: string }>;
+  verdict?: ExploratoryVerdictPayload;
+}
+
+export class ToolRegistry {
+  private readonly fsTools: SandboxedFsTools;
+  private readonly httpClient: HttpClientSession;
+  private readonly browser: BrowserToolSession;
+  private readonly traces: ToolCallTrace[] = [];
+
+  constructor(
+    private readonly options: {
+      projectRoot: string;
+      allowedOrigins: string[];
+      screenshotsDir: string;
+      lifecycle: ServiceLifecycleManager;
+    },
+  ) {
+    this.fsTools = new SandboxedFsTools(options.projectRoot);
+    this.httpClient = new HttpClientSession(options.allowedOrigins);
+    this.browser = new BrowserToolSession(options.allowedOrigins, options.screenshotsDir);
+  }
+
+  getDeclarations(): ToolDeclaration[] {
+    return [
+      {
+        name: 'list_project_files',
+        description: 'List files and directories inside the target project (read-only).',
+        parametersJsonSchema: {
+          type: 'object',
+          properties: {
+            dir: { type: 'string', description: 'Relative directory path (defaults to ".")' },
+            maxDepth: { type: 'integer', description: 'Maximum directory depth (1-6, default 3)' },
+          },
+        },
+      },
+      {
+        name: 'read_project_file',
+        description: 'Read a text file inside the target project with line numbers (read-only).',
+        parametersJsonSchema: {
+          type: 'object',
+          properties: {
+            path: { type: 'string', description: 'Relative path to the file' },
+            startLine: { type: 'integer', description: '1-based start line (default 1)' },
+            endLine: { type: 'integer', description: '1-based end line (inclusive)' },
+          },
+          required: ['path'],
+        },
+      },
+      {
+        name: 'search_project_files',
+        description: 'Case-insensitive text search across project source files (read-only).',
+        parametersJsonSchema: {
+          type: 'object',
+          properties: {
+            query: { type: 'string', description: 'Substring to search for' },
+            dir: { type: 'string', description: 'Optional relative subdirectory' },
+            maxResults: { type: 'integer', description: 'Maximum matches to return (default 40)' },
+          },
+          required: ['query'],
+        },
+      },
+      {
+        name: 'get_service_logs',
+        description: 'Inspect recent stdout/stderr logs from a running project service.',
+        parametersJsonSchema: {
+          type: 'object',
+          properties: {
+            service: { type: 'string', description: 'Service name from the manifest' },
+            tailLines: { type: 'integer', description: 'Number of recent log lines (default 80)' },
+          },
+          required: ['service'],
+        },
+      },
+      {
+        name: 'http_request',
+        description:
+          'Send an HTTP request to an allowed local service URL to test API endpoints, status codes, and payloads. Pass cookieSession (e.g., "organizer") to automatically store and send httpOnly/session cookies across requests for that user.',
+        parametersJsonSchema: {
+          type: 'object',
+          properties: {
+            method: { type: 'string', description: 'HTTP method (GET, POST, PUT, PATCH, DELETE)' },
+            url: { type: 'string', description: 'Full URL (must match an allowed origin)' },
+            headers: {
+              type: 'object',
+              additionalProperties: { type: 'string' },
+              description: 'Optional HTTP headers',
+            },
+            body: { type: 'string', description: 'Optional raw request body (e.g., JSON string)' },
+            cookieSession: {
+              type: 'string',
+              description:
+                'Optional named cookie jar (e.g., "organizer", "invitee") to persist Set-Cookie headers across requests',
+            },
+          },
+          required: ['url'],
+        },
+      },
+      {
+        name: 'browser_navigate',
+        description:
+          'Open a URL in headless Chromium (allowed origins only) and report status + console/page errors. Use session (e.g., "organizer", "invitee") to keep isolated multi-user browser contexts.',
+        parametersJsonSchema: {
+          type: 'object',
+          properties: {
+            url: { type: 'string', description: 'Full URL to open' },
+            session: {
+              type: 'string',
+              description: 'Optional browser session name (defaults to "default") for isolated cookies/storage',
+            },
+          },
+          required: ['url'],
+        },
+      },
+      {
+        name: 'browser_snapshot',
+        description:
+          'Inspect the current browser page: visible text, interactive elements with selectors, console errors, and failed requests.',
+        parametersJsonSchema: {
+          type: 'object',
+          properties: {
+            session: { type: 'string', description: 'Optional browser session name (defaults to "default")' },
+          },
+        },
+      },
+      {
+        name: 'browser_click',
+        description: 'Click an element on the current browser page using a Playwright selector.',
+        parametersJsonSchema: {
+          type: 'object',
+          properties: {
+            selector: { type: 'string', description: 'Playwright selector (e.g., #submit, button:has-text("Save"))' },
+            session: { type: 'string', description: 'Optional browser session name (defaults to "default")' },
+          },
+          required: ['selector'],
+        },
+      },
+      {
+        name: 'browser_fill',
+        description: 'Fill a text input or textarea on the current browser page.',
+        parametersJsonSchema: {
+          type: 'object',
+          properties: {
+            selector: { type: 'string', description: 'Playwright selector for the input' },
+            value: { type: 'string', description: 'Text to enter' },
+            session: { type: 'string', description: 'Optional browser session name (defaults to "default")' },
+          },
+          required: ['selector', 'value'],
+        },
+      },
+      {
+        name: 'browser_press',
+        description: 'Press a keyboard key in the current browser page (e.g., Enter, Escape, Tab).',
+        parametersJsonSchema: {
+          type: 'object',
+          properties: {
+            key: { type: 'string', description: 'Key name (e.g., Enter)' },
+            session: { type: 'string', description: 'Optional browser session name (defaults to "default")' },
+          },
+          required: ['key'],
+        },
+      },
+      {
+        name: 'browser_screenshot',
+        description: 'Capture a full-page PNG screenshot of the current browser page for visual inspection and report evidence.',
+        parametersJsonSchema: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', description: 'Short descriptive label for the screenshot' },
+            session: { type: 'string', description: 'Optional browser session name (defaults to "default")' },
+          },
+          required: ['name'],
+        },
+      },
+      {
+        name: 'browser_reset_session',
+        description:
+          'Close and clear a browser session (wiping cookies, localStorage, and open page state) so the next navigation starts fresh.',
+        parametersJsonSchema: {
+          type: 'object',
+          properties: {
+            session: { type: 'string', description: 'Browser session name to reset (defaults to "default")' },
+          },
+        },
+      },
+      {
+        name: 'submit_verdict',
+        description:
+          'Submit the final structured QA verdict once verification is complete. Always call this to conclude your run.',
+        parametersJsonSchema: {
+          type: 'object',
+          properties: {
+            status: {
+              type: 'string',
+              enum: ['pass', 'fail', 'warn'],
+              description: 'Overall exploratory test verdict',
+            },
+            summary: { type: 'string', description: 'Concise summary of findings and verification coverage' },
+            testedScenarios: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  name: { type: 'string' },
+                  outcome: { type: 'string', enum: ['pass', 'fail', 'warn', 'skipped'] },
+                  notes: { type: 'string' },
+                },
+                required: ['name', 'outcome'],
+              },
+            },
+            findings: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  severity: { type: 'string', enum: ['critical', 'high', 'medium', 'low'] },
+                  category: {
+                    type: 'string',
+                    enum: ['functional', 'api', 'ui', 'console', 'security', 'performance', 'other'],
+                  },
+                  title: { type: 'string' },
+                  description: { type: 'string' },
+                  reproSteps: { type: 'array', items: { type: 'string' } },
+                  evidence: { type: 'array', items: { type: 'string' } },
+                },
+                required: ['severity', 'category', 'title', 'description'],
+              },
+            },
+            recommendedRegressionTests: {
+              type: 'array',
+              items: { type: 'string' },
+              description: 'Concrete deterministic tests worth adding to prevent future regressions',
+            },
+          },
+          required: ['status', 'summary', 'testedScenarios', 'findings'],
+        },
+      },
+    ];
+  }
+
+  async execute(
+    step: number,
+    name: string,
+    rawArgs: Record<string, unknown>,
+  ): Promise<ToolExecutionOutput> {
+    const startedAt = Date.now();
+    const args = rawArgs ?? {};
+
+    try {
+      const output = await this.dispatch(name, args);
+      this.traces.push({
+        step,
+        name,
+        args: this.redactArgsForTrace(args),
+        durationMs: Date.now() - startedAt,
+        ok: output.ok,
+        summary: this.summarizeOutput(name, output),
+      });
+      return output;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.traces.push({
+        step,
+        name,
+        args: this.redactArgsForTrace(args),
+        durationMs: Date.now() - startedAt,
+        ok: false,
+        summary: `Error: ${message}`,
+      });
+      return {
+        ok: false,
+        result: { error: message },
+      };
+    }
+  }
+
+  private async dispatch(
+    name: string,
+    args: Record<string, unknown>,
+  ): Promise<ToolExecutionOutput> {
+    switch (name) {
+      case 'list_project_files': {
+        const dir = typeof args.dir === 'string' ? args.dir : '.';
+        const maxDepth = typeof args.maxDepth === 'number' ? args.maxDepth : 3;
+        return { ok: true, result: this.fsTools.listFiles(dir, maxDepth) };
+      }
+      case 'read_project_file': {
+        const filePath = String(args.path ?? '');
+        const startLine = typeof args.startLine === 'number' ? args.startLine : 1;
+        const endLine = typeof args.endLine === 'number' ? args.endLine : undefined;
+        return { ok: true, result: this.fsTools.readFile(filePath, startLine, endLine) };
+      }
+      case 'search_project_files': {
+        const query = String(args.query ?? '');
+        const dir = typeof args.dir === 'string' ? args.dir : '.';
+        const maxResults = typeof args.maxResults === 'number' ? args.maxResults : 40;
+        return { ok: true, result: this.fsTools.searchFiles(query, dir, maxResults) };
+      }
+      case 'get_service_logs': {
+        const service = String(args.service ?? '');
+        const tailLines = typeof args.tailLines === 'number' ? args.tailLines : 80;
+        const logs = this.options.lifecycle.getServiceLogs(service, tailLines);
+        return { ok: true, result: { service, logs } };
+      }
+      case 'http_request': {
+        const res = await this.httpClient.request({
+          method: typeof args.method === 'string' ? args.method : 'GET',
+          url: String(args.url ?? ''),
+          headers:
+            args.headers && typeof args.headers === 'object'
+              ? (args.headers as Record<string, string>)
+              : undefined,
+          body: typeof args.body === 'string' ? args.body : undefined,
+          cookieSession: typeof args.cookieSession === 'string' ? args.cookieSession : undefined,
+        });
+        return { ok: true, result: res as unknown as Record<string, unknown> };
+      }
+      case 'browser_navigate': {
+        const url = String(args.url ?? '');
+        const session = typeof args.session === 'string' ? args.session : undefined;
+        const res = await this.browser.navigate(url, session);
+        return { ok: true, result: res };
+      }
+      case 'browser_snapshot': {
+        const session = typeof args.session === 'string' ? args.session : undefined;
+        const res = await this.browser.snapshot(session);
+        return { ok: true, result: res as unknown as Record<string, unknown> };
+      }
+      case 'browser_click': {
+        const session = typeof args.session === 'string' ? args.session : undefined;
+        const res = await this.browser.click(String(args.selector ?? ''), session);
+        return { ok: true, result: res };
+      }
+      case 'browser_fill': {
+        const session = typeof args.session === 'string' ? args.session : undefined;
+        const res = await this.browser.fill(
+          String(args.selector ?? ''),
+          String(args.value ?? ''),
+          session,
+        );
+        return { ok: true, result: res };
+      }
+      case 'browser_press': {
+        const session = typeof args.session === 'string' ? args.session : undefined;
+        const res = await this.browser.press(String(args.key ?? ''), session);
+        return { ok: true, result: res };
+      }
+      case 'browser_screenshot': {
+        const session = typeof args.session === 'string' ? args.session : undefined;
+        const shot = await this.browser.screenshot(String(args.name ?? 'capture'), session);
+        return {
+          ok: true,
+          result: {
+            session: shot.session,
+            name: shot.name,
+            filePath: shot.filePath,
+            url: shot.url,
+            note: 'Screenshot saved and attached for visual inspection.',
+          },
+          attachments: [
+            {
+              mimeType: 'image/png',
+              dataBase64: shot.base64Png,
+              label: `Screenshot "${shot.name}" (${shot.session}) at ${shot.url}`,
+            },
+          ],
+        };
+      }
+      case 'browser_reset_session': {
+        const session = typeof args.session === 'string' ? args.session : undefined;
+        const res = await this.browser.resetSession(session);
+        return { ok: true, result: res };
+      }
+      case 'submit_verdict': {
+        const parsed = ExploratoryVerdictPayloadSchema.safeParse(args);
+        if (!parsed.success) {
+          return {
+            ok: false,
+            result: {
+              error: 'Invalid verdict payload',
+              issues: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`),
+            },
+          };
+        }
+        return {
+          ok: true,
+          result: { accepted: true, status: parsed.data.status },
+          verdict: parsed.data,
+        };
+      }
+      default:
+        return { ok: false, result: { error: `Unknown tool: "${name}"` } };
+    }
+  }
+
+  private redactArgsForTrace(args: Record<string, unknown>): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(args)) {
+      if (typeof v === 'string' && v.length > 200) {
+        out[k] = `${v.slice(0, 200)}...`;
+      } else {
+        out[k] = v;
+      }
+    }
+    return out;
+  }
+
+  private summarizeOutput(name: string, output: ToolExecutionOutput): string {
+    if (!output.ok) {
+      return `Failed: ${String(output.result.error ?? 'unknown error')}`;
+    }
+    switch (name) {
+      case 'http_request':
+        return `HTTP ${output.result.status} (${output.result.durationMs}ms)`;
+      case 'browser_navigate':
+        return `Navigated to ${output.result.url} (status ${output.result.status})`;
+      case 'browser_snapshot':
+        return `Snapshot of ${output.result.url} (${Array.isArray(output.result.interactiveElements) ? output.result.interactiveElements.length : 0} controls)`;
+      case 'browser_screenshot':
+        return `Saved screenshot ${output.result.filePath}`;
+      case 'browser_reset_session':
+        return `Reset browser session "${output.result.session}"`;
+      case 'submit_verdict':
+        return `Submitted verdict: ${output.result.status}`;
+      default:
+        return 'OK';
+    }
+  }
+
+  getTraces(): ToolCallTrace[] {
+    return [...this.traces];
+  }
+
+  getScreenshots(): ScreenshotRecord[] {
+    return this.browser.getScreenshots();
+  }
+
+  async dispose(): Promise<void> {
+    await this.browser.close();
+  }
+}
