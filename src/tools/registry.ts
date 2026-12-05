@@ -22,11 +22,19 @@ export interface ToolExecutionOutput {
   verdict?: ExploratoryVerdictPayload;
 }
 
+const FS_TOOL_NAMES = new Set([
+  'list_project_files',
+  'read_project_file',
+  'search_project_files',
+]);
+
 export class ToolRegistry {
   private readonly fsTools: SandboxedFsTools;
   private readonly httpClient: HttpClientSession;
   private readonly browser: BrowserToolSession;
   private readonly traces: ToolCallTrace[] = [];
+  private readonly maxFsCalls: number;
+  private fsCallsUsed = 0;
 
   constructor(
     private readonly options: {
@@ -34,11 +42,13 @@ export class ToolRegistry {
       allowedOrigins: string[];
       screenshotsDir: string;
       lifecycle: ServiceLifecycleManager;
+      maxFsCalls?: number;
     },
   ) {
     this.fsTools = new SandboxedFsTools(options.projectRoot);
     this.httpClient = new HttpClientSession(options.allowedOrigins);
     this.browser = new BrowserToolSession(options.allowedOrigins, options.screenshotsDir);
+    this.maxFsCalls = options.maxFsCalls ?? Number.POSITIVE_INFINITY;
   }
 
   getDeclarations(): ToolDeclaration[] {
@@ -347,6 +357,20 @@ export class ToolRegistry {
     name: string,
     args: Record<string, unknown>,
   ): Promise<ToolExecutionOutput> {
+    if (FS_TOOL_NAMES.has(name)) {
+      if (this.fsCallsUsed >= this.maxFsCalls) {
+        return {
+          ok: false,
+          result: {
+            error:
+              `Source-code inspection budget reached (${this.fsCallsUsed}/${this.maxFsCalls} calls) to preserve steps for live browser/API journeys. ` +
+              'Record any findings from observed runtime evidence and continue exercising the remaining live journeys via browser_* and http_request, or call submit_verdict.',
+          },
+        };
+      }
+      this.fsCallsUsed += 1;
+    }
+
     switch (name) {
       case 'list_project_files': {
         const dir = typeof args.dir === 'string' ? args.dir : '.';

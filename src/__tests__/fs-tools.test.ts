@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { ServiceLifecycleManager } from '../runner/lifecycle.js';
 import { SandboxedFsTools } from '../tools/fs-tools.js';
+import { ToolRegistry } from '../tools/registry.js';
 
 const tempDirs: string[] = [];
 
@@ -58,5 +60,25 @@ describe('SandboxedFsTools', () => {
 
     const fsTools = new SandboxedFsTools(root);
     expect(() => fsTools.readFile('escape-link.txt')).toThrow(/Symlink escapes project root/);
+  });
+
+  it('enforces maxFsCalls budget in ToolRegistry so code tracing cannot starve live journeys', async () => {
+    const root = makeTempProject();
+    const registry = new ToolRegistry({
+      projectRoot: root,
+      allowedOrigins: [],
+      screenshotsDir: root,
+      lifecycle: new ServiceLifecycleManager(),
+      maxFsCalls: 2,
+    });
+
+    const call1 = await registry.execute(1, 'list_project_files', { dir: '.' });
+    const call2 = await registry.execute(2, 'read_project_file', { path: 'index.ts' });
+    const call3 = await registry.execute(3, 'search_project_files', { query: 'hello' });
+
+    expect(call1.ok).toBe(true);
+    expect(call2.ok).toBe(true);
+    expect(call3.ok).toBe(false);
+    expect(String(call3.result.error)).toContain('Source-code inspection budget reached (2/2 calls)');
   });
 });

@@ -133,12 +133,19 @@ export async function runHarness(
   let runtimeError: string | undefined = preflightError;
 
   if (shouldRunAgent) {
+    const effectiveMaxSteps = options.maxSteps ?? config.manifest.exploratory.maxSteps;
+    const hasLiveServices = config.manifest.services.length > 0;
+    const maxFsCalls = hasLiveServices
+      ? Math.max(4, Math.min(8, Math.floor(effectiveMaxSteps * 0.25)))
+      : Number.POSITIVE_INFINITY;
+
     const lifecycle = new ServiceLifecycleManager();
     const tools = new ToolRegistry({
       projectRoot: config.resolvedProjectPath,
       allowedOrigins: config.effectiveAllowedOrigins,
       screenshotsDir,
       lifecycle,
+      maxFsCalls,
     });
 
     try {
