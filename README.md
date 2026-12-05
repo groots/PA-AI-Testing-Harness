@@ -266,3 +266,9 @@ npm run harness -- run my-web-app --strict --json > harness-result.json
 - **Path-jailed file reads:** File inspection is strictly confined to the target project root (rejecting `../` traversal, symlink escapes, and `.env*` secret files).
 - **Origin-restricted networking:** HTTP and Playwright browser navigations are restricted to `allowedOrigins` (defaulting to the project's configured local service URLs).
 - **Guaranteed teardown:** Spawned dev servers run in isolated process groups and are terminated automatically on completion, error, or `SIGINT`/`SIGTERM`.
+
+---
+
+## Roadmap
+
+See [ROADMAP.md](./ROADMAP.md) for planned phases and design non-goals.
