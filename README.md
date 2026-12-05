@@ -2,6 +2,9 @@
 
 A standalone, zero-touch TypeScript testing harness for validating changes across separate full-stack/web repositories located in sibling directories (`../<project>`), **without adding harness files or dependencies to those repos**.
 
+> [!IMPORTANT]
+> **Independence Rule (For Users & AI Agents):** Do **not** modify `testing-harness` (neither `src/` nor `projects/*.yaml`) from a sibling project's coding session to make that project pass. Sibling-project agents should treat this directory as **read/execute-only** — run `harness run <project>`, inspect `reports/`, and print any proposed manifest changes or general harness feedback in chat for separate review. See [AGENTS.md](./AGENTS.md).
+
 ## How It Works
 
 Every `harness run` executes a four-phase hybrid pipeline:
