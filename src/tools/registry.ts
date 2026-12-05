@@ -95,7 +95,7 @@ export class ToolRegistry {
       {
         name: 'http_request',
         description:
-          'Send an HTTP request to an allowed local service URL to test API endpoints, status codes, and payloads. Pass cookieSession (e.g., "organizer") to automatically store and send httpOnly/session cookies across requests for that user.',
+          'Send an HTTP request to an allowed local service URL to test API endpoints, status codes, and payloads. Content-Type: application/json is set automatically for JSON bodies. Pass bearerToken for Bearer auth or cookieSession (e.g., "organizer") to automatically store and send httpOnly/session cookies across requests.',
         parametersJsonSchema: {
           type: 'object',
           properties: {
@@ -104,9 +104,21 @@ export class ToolRegistry {
             headers: {
               type: 'object',
               additionalProperties: { type: 'string' },
-              description: 'Optional HTTP headers',
+              description: 'Optional extra HTTP headers',
+            },
+            contentType: {
+              type: 'string',
+              description: 'Optional Content-Type header (auto-defaults to application/json when body is JSON)',
+            },
+            bearerToken: {
+              type: 'string',
+              description: 'Optional JWT/access token (automatically sent as Authorization: Bearer <token>)',
             },
             body: { type: 'string', description: 'Optional raw request body (e.g., JSON string)' },
+            jsonBody: {
+              type: 'object',
+              description: 'Optional JSON object body (automatically serialized with Content-Type: application/json)',
+            },
             cookieSession: {
               type: 'string',
               description:
@@ -367,7 +379,10 @@ export class ToolRegistry {
             args.headers && typeof args.headers === 'object'
               ? (args.headers as Record<string, string>)
               : undefined,
+          contentType: typeof args.contentType === 'string' ? args.contentType : undefined,
+          bearerToken: typeof args.bearerToken === 'string' ? args.bearerToken : undefined,
           body: typeof args.body === 'string' ? args.body : undefined,
+          jsonBody: args.jsonBody !== undefined ? args.jsonBody : undefined,
           cookieSession: typeof args.cookieSession === 'string' ? args.cookieSession : undefined,
         });
         return { ok: true, result: res as unknown as Record<string, unknown> };

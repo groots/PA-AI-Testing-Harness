@@ -1,6 +1,11 @@
 import http from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
-import { assertAllowedOrigin, executeHttpRequest, HttpClientSession } from '../tools/http-tool.js';
+import {
+  assertAllowedOrigin,
+  executeHttpRequest,
+  HttpClientSession,
+  normalizeRequestHeaders,
+} from '../tools/http-tool.js';
 
 const openServers: http.Server[] = [];
 
@@ -39,6 +44,24 @@ async function startCookieTestServer(): Promise<{ url: string; server: http.Serv
     if (req.url === '/whoami') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ cookieHeader: req.headers.cookie ?? '' }));
+      return;
+    }
+
+    if (req.url === '/echo') {
+      let body = '';
+      req.on('data', (chunk) => {
+        body += chunk;
+      });
+      req.on('end', () => {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            contentType: req.headers['content-type'] ?? null,
+            authorization: req.headers.authorization ?? null,
+            body,
+          }),
+        );
+      });
       return;
     }
 
@@ -130,5 +153,53 @@ describe('HttpClientSession cookie jar', () => {
     const orgAfterLogout = await client.request({ url: `${url}/whoami`, cookieSession: 'organizer' });
     expect(JSON.parse(orgAfterLogout.body).cookieHeader).not.toContain('access_token=');
     expect(JSON.parse(orgAfterLogout.body).cookieHeader).toContain('role=organizer');
+  });
+});
+
+describe('http-tool JSON defaults & header ergonomics', () => {
+  it('auto-defaults Content-Type for JSON bodies and normalizes mangled LLM header keys', () => {
+    expect(normalizeRequestHeaders(undefined, { body: '{"title":"hi"}' })).toEqual({
+      'Content-Type': 'application/json',
+    });
+    expect(normalizeRequestHeaders(undefined, { body: 'plain text' })).toBeUndefined();
+    expect(
+      normalizeRequestHeaders(
+        { "'Content-Type'": 'text/plain', Content_Type: 'application/merge-patch+json' },
+        { body: '{"a":1}' },
+      ),
+    ).toEqual({ 'Content-Type': 'application/merge-patch+json' });
+    expect(
+      normalizeRequestHeaders({ contentType: 'application/json' }, { bearerToken: 'Bearer tok-123' }),
+    ).toEqual({
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer tok-123',
+    });
+  });
+
+  it('sends Content-Type: application/json and Authorization Bearer on live POST requests', async () => {
+    const { url } = await startCookieTestServer();
+    const client = new HttpClientSession([url]);
+
+    // 1. JSON string body without explicit Content-Type header
+    const res1 = await client.request({
+      method: 'POST',
+      url: `${url}/echo`,
+      body: '{"email":"test@example.com"}',
+      bearerToken: 'jwt-abc',
+    });
+    const echo1 = JSON.parse(res1.body);
+    expect(echo1.contentType).toBe('application/json');
+    expect(echo1.authorization).toBe('Bearer jwt-abc');
+    expect(echo1.body).toBe('{"email":"test@example.com"}');
+
+    // 2. Structured jsonBody object
+    const res2 = await client.request({
+      method: 'POST',
+      url: `${url}/echo`,
+      jsonBody: { name: 'Bob' },
+    });
+    const echo2 = JSON.parse(res2.body);
+    expect(echo2.contentType).toBe('application/json');
+    expect(echo2.body).toBe('{"name":"Bob"}');
   });
 });

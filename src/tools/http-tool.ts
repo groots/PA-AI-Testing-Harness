@@ -7,6 +7,9 @@ export interface HttpRequestParams {
   url: string;
   headers?: Record<string, string>;
   body?: string;
+  jsonBody?: unknown;
+  contentType?: string;
+  bearerToken?: string;
   timeoutMs?: number;
   cookieSession?: string;
 }
@@ -128,6 +131,67 @@ function mergeCookieHeader(
   return merged;
 }
 
+function looksLikeJson(body: string): boolean {
+  const trimmed = body.trim();
+  if (!(trimmed.startsWith('{') || trimmed.startsWith('['))) {
+    return false;
+  }
+  try {
+    JSON.parse(trimmed);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const HEADER_KEY_ALIASES: Record<string, string> = {
+  contenttype: 'Content-Type',
+  content_type: 'Content-Type',
+  'content-type': 'Content-Type',
+  authorization: 'Authorization',
+  accept: 'Accept',
+};
+
+export function normalizeRequestHeaders(
+  rawHeaders: Record<string, string> | undefined,
+  options: {
+    body?: string;
+    isJsonBody?: boolean;
+    contentType?: string;
+    bearerToken?: string;
+  } = {},
+): Record<string, string> | undefined {
+  const normalized: Record<string, string> = {};
+
+  if (rawHeaders) {
+    for (const [rawKey, val] of Object.entries(rawHeaders)) {
+      // Strip accidental surrounding quotes models sometimes emit around hyphenated keys
+      const unquoted = rawKey.trim().replace(/^['"]+|['"]+$/g, '');
+      if (!unquoted) continue;
+      const canonical = HEADER_KEY_ALIASES[unquoted.toLowerCase()] ?? unquoted;
+      normalized[canonical] = String(val);
+    }
+  }
+
+  if (options.contentType?.trim()) {
+    normalized['Content-Type'] = options.contentType.trim();
+  }
+
+  if (options.bearerToken?.trim()) {
+    const token = options.bearerToken.trim().replace(/^Bearer\s+/i, '');
+    normalized['Authorization'] = `Bearer ${token}`;
+  }
+
+  const hasContentType = Object.keys(normalized).some(
+    (k) => k.toLowerCase() === 'content-type',
+  );
+  if (!hasContentType && (options.isJsonBody || (options.body && looksLikeJson(options.body)))) {
+    normalized['Content-Type'] = 'application/json';
+  }
+
+  return Object.keys(normalized).length > 0 ? normalized : undefined;
+}
+
 export async function executeHttpRequest(
   params: HttpRequestParams,
   allowedOrigins: string[],
@@ -136,6 +200,16 @@ export async function executeHttpRequest(
   const method = (params.method ?? 'GET').toUpperCase();
   const timeoutMs = Math.max(500, Math.min(params.timeoutMs ?? DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS));
 
+  const isJsonBody = params.jsonBody !== undefined;
+  const serializedBody = isJsonBody ? JSON.stringify(params.jsonBody) : params.body;
+  const sendBody = method === 'GET' || method === 'HEAD' ? undefined : serializedBody;
+  const requestHeaders = normalizeRequestHeaders(params.headers, {
+    body: sendBody,
+    isJsonBody: isJsonBody && sendBody !== undefined,
+    contentType: params.contentType,
+    bearerToken: params.bearerToken,
+  });
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const startedAt = Date.now();
@@ -143,8 +217,8 @@ export async function executeHttpRequest(
   try {
     const res = await fetch(parsedUrl.toString(), {
       method,
-      headers: params.headers,
-      body: method === 'GET' || method === 'HEAD' ? undefined : params.body,
+      headers: requestHeaders,
+      body: sendBody,
       signal: controller.signal,
     });
 

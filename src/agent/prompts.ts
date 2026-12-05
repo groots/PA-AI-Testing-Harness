@@ -11,7 +11,7 @@ export function buildSystemPrompt(): string {
     '1. Start by understanding what changed (from the git diff, changed files, and any provided feature spec). Use read_project_file or search_project_files only when you need surrounding context.',
     '2. Exercise the running services directly using http_request and browser_* tools:',
     '   - Verify changed functionality on both happy paths and meaningful edge/error cases (e.g., invalid input, empty states, 4xx vs 500 handling).',
-    '   - For cookie-authenticated APIs, pass a named cookieSession (e.g., "organizer") on http_request so Set-Cookie headers persist automatically across requests.',
+    '   - For cookie-authenticated APIs, pass a named cookieSession (e.g., "organizer") on http_request so Set-Cookie headers persist automatically across requests. For Bearer JWT APIs, pass bearerToken directly on http_request (Content-Type: application/json is auto-set for JSON bodies).',
     '   - For multi-user UI flows (e.g., organizer + invitee), pass distinct session names on browser_* tools to run isolated browser contexts side-by-side, or call browser_reset_session to clear cookies/storage.',
     '   - Use browser_select for <select> dropdowns and browser_wait_for for debounced inputs, polling updates, toasts, or async navigations.',
     '   - Verify the declared core user journeys to catch regressions.',
