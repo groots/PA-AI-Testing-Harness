@@ -1,11 +1,13 @@
 import http from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
+import { ServiceLifecycleManager } from '../runner/lifecycle.js';
 import {
   assertAllowedOrigin,
   executeHttpRequest,
   HttpClientSession,
   normalizeRequestHeaders,
 } from '../tools/http-tool.js';
+import { ToolRegistry } from '../tools/registry.js';
 
 const openServers: http.Server[] = [];
 
@@ -201,5 +203,22 @@ describe('http-tool JSON defaults & header ergonomics', () => {
     const echo2 = JSON.parse(res2.body);
     expect(echo2.contentType).toBe('application/json');
     expect(echo2.body).toBe('{"name":"Bob"}');
+
+    // 3. Object passed directly to `body` via ToolRegistry (common LLM mistake)
+    const registry = new ToolRegistry({
+      projectRoot: process.cwd(),
+      allowedOrigins: [url],
+      screenshotsDir: process.cwd(),
+      lifecycle: new ServiceLifecycleManager(),
+    });
+    const res3 = await registry.execute(1, 'http_request', {
+      method: 'POST',
+      url: `${url}/echo`,
+      body: { email: 'obj-in-body@example.com', firstName: 'Alex' },
+    });
+    expect(res3.ok).toBe(true);
+    const echo3 = JSON.parse(String(res3.result.body));
+    expect(echo3.contentType).toBe('application/json');
+    expect(echo3.body).toBe('{"email":"obj-in-body@example.com","firstName":"Alex"}');
   });
 });

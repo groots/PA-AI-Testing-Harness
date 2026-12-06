@@ -396,6 +396,10 @@ export class ToolRegistry {
         return { ok: true, result: { service, logs } };
       }
       case 'http_request': {
+        const bodyAsObject =
+          args.jsonBody === undefined && args.body !== null && typeof args.body === 'object'
+            ? args.body
+            : undefined;
         const res = await this.httpClient.request({
           method: typeof args.method === 'string' ? args.method : 'GET',
           url: String(args.url ?? ''),
@@ -406,7 +410,7 @@ export class ToolRegistry {
           contentType: typeof args.contentType === 'string' ? args.contentType : undefined,
           bearerToken: typeof args.bearerToken === 'string' ? args.bearerToken : undefined,
           body: typeof args.body === 'string' ? args.body : undefined,
-          jsonBody: args.jsonBody !== undefined ? args.jsonBody : undefined,
+          jsonBody: args.jsonBody !== undefined ? args.jsonBody : bodyAsObject,
           cookieSession: typeof args.cookieSession === 'string' ? args.cookieSession : undefined,
         });
         return { ok: true, result: res as unknown as Record<string, unknown> };
