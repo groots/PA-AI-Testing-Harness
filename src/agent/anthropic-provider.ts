@@ -85,7 +85,6 @@ export class AnthropicAgentProvider implements AgentProvider {
           this.client.messages.create({
             model,
             max_tokens: 4096,
-            temperature: 0.2,
             system,
             tools,
             tool_choice: isFinalStep
