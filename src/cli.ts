@@ -9,8 +9,17 @@ import { ProviderName } from './agent/provider.js';
 import { listProjectConfigs, loadProjectConfig } from './config/loader.js';
 import { ProjectManifest } from './config/schema.js';
 import { hasPendingChanges } from './git/diff.js';
+import {
+  DraftTestFramework,
+  draftRegressionTests,
+  isDraftTestFramework,
+  VALID_DRAFT_FRAMEWORKS,
+} from './reporting/draft-tests.js';
+import { formatHistorySummary, loadProjectHistory } from './reporting/history.js';
+import { renderPrComment } from './reporting/pr-comment.js';
 import { formatTerminalSummary } from './reporting/terminal.js';
 import { runHarness } from './runner/orchestrator.js';
+import { HarnessRunReport } from './types.js';
 
 dotenv.config({ quiet: true } as dotenv.DotenvConfigOptions);
 
@@ -334,6 +343,124 @@ program
         } else {
           console.error(`[harness error] ${message}`);
         }
+        process.exit(2);
+      }
+    },
+  );
+
+program
+  .command('format-pr <reportJsonPath>')
+  .description('Format a saved report.json into a GitHub PR / release sign-off Markdown comment')
+  .option('--out <file>', 'Write formatted Markdown to a file instead of stdout')
+  .action((reportJsonPath: string, opts: { out?: string }) => {
+    try {
+      const absPath = path.resolve(process.cwd(), reportJsonPath);
+      if (!fs.existsSync(absPath)) {
+        console.error(`Report JSON file not found: ${absPath}`);
+        process.exit(2);
+      }
+      const report = JSON.parse(fs.readFileSync(absPath, 'utf8')) as HarnessRunReport;
+      const markdown = renderPrComment(report);
+      if (opts.out) {
+        const outPath = path.resolve(process.cwd(), opts.out);
+        fs.mkdirSync(path.dirname(outPath), { recursive: true });
+        fs.writeFileSync(outPath, markdown, 'utf8');
+        console.log(`Wrote PR summary to ${outPath}`);
+      } else {
+        process.stdout.write(markdown + '\n');
+      }
+    } catch (err) {
+      console.error(`[harness error] ${err instanceof Error ? err.message : String(err)}`);
+      process.exit(2);
+    }
+  });
+
+program
+  .command('history <project>')
+  .description('Show quality baseline metrics and run-to-run finding trends from saved reports/')
+  .option('--limit <n>', 'Show only the N most recent runs', (v) => Number.parseInt(v, 10), 10)
+  .option('--json', 'Output history summary as structured JSON', false)
+  .action((project: string, opts: { limit?: number; json?: boolean }) => {
+    try {
+      const reportsRoot = path.resolve(harnessRoot, 'reports');
+      const summary = loadProjectHistory(project, reportsRoot, opts.limit);
+      if (opts.json) {
+        process.stdout.write(JSON.stringify(summary, null, 2) + '\n');
+      } else {
+        process.stdout.write(formatHistorySummary(summary));
+      }
+    } catch (err) {
+      console.error(`[harness error] ${err instanceof Error ? err.message : String(err)}`);
+      process.exit(2);
+    }
+  });
+
+program
+  .command('draft-tests <reportJsonPath>')
+  .description('Generate draft regression tests from a saved report.json into reports/.../draft-tests/')
+  .option(
+    '--framework <framework>',
+    `Target test framework (${VALID_DRAFT_FRAMEWORKS.join(' | ')})`,
+    'playwright',
+  )
+  .option('--out <dir>', 'Output directory (defaults to <reportDir>/draft-tests)')
+  .option('--template-only', 'Generate deterministic scaffold without calling an LLM API', false)
+  .option('--provider <provider>', `LLM provider (${VALID_PROVIDERS.join(' | ')})`)
+  .option('--model <model>', 'Override LLM model name')
+  .option('--base-url <url>', 'Override API base URL (e.g., OpenRouter or local Ollama)')
+  .action(
+    async (
+      reportJsonPath: string,
+      opts: {
+        framework?: string;
+        out?: string;
+        templateOnly?: boolean;
+        provider?: string;
+        model?: string;
+        baseUrl?: string;
+      },
+    ) => {
+      try {
+        const absPath = path.resolve(process.cwd(), reportJsonPath);
+        if (!fs.existsSync(absPath)) {
+          console.error(`Report JSON file not found: ${absPath}`);
+          process.exit(2);
+        }
+
+        const fwRaw = (opts.framework ?? 'playwright').trim().toLowerCase();
+        if (!isDraftTestFramework(fwRaw)) {
+          throw new Error(
+            `Invalid --framework "${opts.framework}". Expected one of: ${VALID_DRAFT_FRAMEWORKS.join(', ')}.`,
+          );
+        }
+        const framework: DraftTestFramework = fwRaw;
+
+        let provider: ProviderName | undefined;
+        if (opts.provider) {
+          const normalized = opts.provider.trim().toLowerCase();
+          if (!isProviderName(normalized)) {
+            throw new Error(
+              `Invalid --provider "${opts.provider}". Expected one of: ${VALID_PROVIDERS.join(', ')}.`,
+            );
+          }
+          provider = normalized;
+        }
+
+        const report = JSON.parse(fs.readFileSync(absPath, 'utf8')) as HarnessRunReport;
+        const result = await draftRegressionTests(report, {
+          framework,
+          outDir: opts.out ? path.resolve(process.cwd(), opts.out) : undefined,
+          templateOnly: opts.templateOnly,
+          provider,
+          model: opts.model,
+          baseUrl: opts.baseUrl,
+        });
+
+        console.log(`Generated ${result.framework} draft tests (${result.mode} mode):`);
+        console.log(`  Spec:   ${result.specFilePath}`);
+        console.log(`  Review: ${result.readmePath}`);
+      } catch (err) {
+        console.error(`[harness error] ${err instanceof Error ? err.message : String(err)}`);
         process.exit(2);
       }
     },

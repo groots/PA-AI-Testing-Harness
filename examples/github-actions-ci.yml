@@ -1,0 +1,108 @@
+# Example GitHub Actions Release Gate using PA-AI-Testing-Harness
+# Copy into a target project repo at .github/workflows/quality-gate.yml
+# and supply ANTHROPIC_API_KEY (or GEMINI_API_KEY / OPENAI_API_KEY) as a repository secret.
+
+name: AI Quality Gate
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout target application
+        uses: actions/checkout@v4
+        with:
+          path: app
+          fetch-depth: 0
+
+      - name: Checkout shared testing harness
+        uses: actions/checkout@v4
+        with:
+          repository: groots/PA-AI-Testing-Harness
+          path: testing-harness
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install target application dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Install testing harness & Playwright Chromium
+        working-directory: testing-harness
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run hybrid verification gate (deterministic + exploratory QA)
+        id: harness
+        working-directory: testing-harness
+        continue-on-error: true
+        env:
+          # Swap to GEMINI_API_KEY or OPENAI_API_KEY + matching --provider if preferred
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          npm run harness -- run ../app/ci-manifest.yaml \
+            --provider anthropic \
+            --diff-ref origin/main...HEAD \
+            --json > harness-result.json
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Format PR / release sign-off summary
+        working-directory: testing-harness
+        if: always()
+        run: |
+          REPORT_PATH=$(node -e "const r = JSON.parse(require('fs').readFileSync('harness-result.json','utf8')); console.log(r.reportJsonPath || '');")
+          if [ -n "$REPORT_PATH" ] && [ -f "$REPORT_PATH" ]; then
+            npm run harness -- format-pr "$REPORT_PATH" --out pr-comment.md
+          fi
+
+      - name: Upload reports, logs, and screenshots
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: testing-harness-report
+          path: testing-harness/reports/
+
+      - name: Post or update sticky PR comment
+        uses: actions/github-script@v7
+        if: always() && hashFiles('testing-harness/pr-comment.md') != ''
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('testing-harness/pr-comment.md', 'utf8');
+            const marker = body.split('\n')[0];
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }
+
+      - name: Enforce quality gate exit code
+        if: steps.harness.outputs.exit_code != '0'
+        run: exit 1

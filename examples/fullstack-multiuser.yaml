@@ -1,0 +1,73 @@
+# Example manifest for a multi-user full-stack SPA + API with split child git repos
+# Copy into projects/<your-app>.yaml and adjust paths, ports, and journeys.
+
+name: multiuser-webapp
+path: ../multiuser-webapp
+baseBranch: main
+gitRepos:
+  - backend
+  - frontend
+
+preflight:
+  - name: postgres-ready
+    command: pg_isready -h localhost -p 5432
+    timeoutMs: 15000
+  - name: db-migrate
+    cwd: backend
+    command: npx prisma migrate deploy
+    timeoutMs: 60000
+    env:
+      DATABASE_URL: postgresql://localhost:5432/webapp_test
+
+deterministic:
+  - name: backend-tests
+    cwd: backend
+    command: npm test
+    timeoutMs: 120000
+    env:
+      CI: "true"
+  - name: frontend-typecheck
+    cwd: frontend
+    command: npm run typecheck
+    timeoutMs: 60000
+  - name: frontend-build
+    cwd: frontend
+    command: npm run build
+    timeoutMs: 120000
+    env:
+      VITE_API_URL: http://localhost:4000
+
+services:
+  - name: api
+    cwd: backend
+    command: node dist/server.js
+    url: http://localhost:4000
+    healthcheck: http://localhost:4000/health
+    startupTimeoutMs: 30000
+    env:
+      NODE_ENV: test
+      PORT: "4000"
+      DATABASE_URL: postgresql://localhost:5432/webapp_test
+      CORS_ORIGINS: http://localhost:5173
+  - name: web
+    cwd: frontend
+    command: npm run preview -- --port 5173 --strictPort
+    url: http://localhost:5173
+    healthcheck: http://localhost:5173
+    startupTimeoutMs: 30000
+
+exploratory:
+  enabled: true
+  maxSteps: 30
+  allowedOrigins:
+    - http://localhost:4000
+    - http://localhost:5173
+  journeys:
+    - "Public pages load with zero console/page errors and expected security headers"
+    - "Owner ('owner' session) creates a workspace item and invites an external collaborator"
+    - "Collaborator ('invitee' session) accepts the invite in an isolated browser context and contributes without seeing private owner fields"
+    - "Unrelated user ('outsider' session) receives 403/404 on private workspace endpoints"
+    - "Invalid inputs return 4xx (never 500)"
+  instructions: |
+    Use distinct browser `session` names ("owner", "invitee", "outsider") and matching `cookieSession`
+    (or `bearerToken`) values on `http_request` to test multi-user interactions and permission boundaries.
