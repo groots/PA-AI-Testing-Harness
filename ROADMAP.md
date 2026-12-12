@@ -9,7 +9,7 @@
 - [x] Sandboxed read-only FS tools (path jail + `.env` blocking), origin-restricted `http_request` with named `cookieSession` jars & `getSetCookie()`, and multi-user Playwright browser `session` contexts (`browser_wait_for`, `browser_select`, `browser_reset_session`, multimodal screenshots)
 - [x] Automatic split child git-repo diff aggregation (e.g., `backend/` + `frontend/` repos under one project folder, or explicit `gitRepos` list)
 - [x] Pluggable `AgentProvider` interface with **Gemini** (`@google/genai`), **Anthropic** (`@anthropic-ai/sdk`), and **OpenAI / OpenAI-compatible** (`openai` SDK for OpenAI, OpenRouter, Groq, Ollama), single-key auto-detection, shared 429/503/529 exponential backoff, and offline `MockAgentProvider`
-- [x] Evidence-backed reporting (`report.md`, `report.json`, service logs, screenshots) with CI/hook-friendly exit codes (`0`, `1`, `2`)
+- [x] Evidence-backed reporting (`report.md`, `report.json`, service logs, screenshots) with CI/hook-friendly exit codes (`0`, `1`, `2`), sticky PR comment formatting (`harness format-pr`), quality baseline history (`harness history`), and regression test drafting (`harness draft-tests`)
 
 ---
 
@@ -30,7 +30,7 @@
 
 - [ ] **Git hook helper (`harness hook install <project>` / `uninstall`):** Manage local `.git/hooks/pre-push` hooks in sibling repos with selectable `--fast` (deterministic-only) or `--full` (hybrid) modes.
 - [ ] **"Verify-before-done" coding-agent guide:** Document a concise rule/snippet so coding agents invoke `harness run <project> --json` at the end of a feature and iterate on structured findings while remaining strictly outside the harness.
-- [ ] **Diff-aware journey triage:** Prioritize manifest journeys most impacted by `git diff` so large projects stay fast and cost-efficient on small changes.
+- [ ] **Modular domain `suites:` + `paths:` diff routing:** Define multiple focused suites inside one project manifest (`smoke`, `privacy`, `billing`, `reconciliation`) so large apps boot services once and automatically run only the suites impacted by `git diff` (or `--all-suites` for full pre-release QA sweeps).
 
 ---
 
@@ -38,8 +38,8 @@
 
 *Focus: Turn one-off AI QA discoveries into zero-cost deterministic regression tests.*
 
-- [ ] **Draft regression test export (`--draft-tests` / `harness draft-tests <run-id>`):** Generate ready-to-review Playwright, Vitest, or Pytest specs inside `reports/<project>/<run-id>/draft-tests/` (preserving the strictly read-only boundary on target repos).
-- [ ] **Run history & trend comparison (`harness history <project>`):** Compare the latest run against previous runs (new vs. resolved findings, duration, and token trends).
+- [x] **Draft regression test export (`harness draft-tests <report.json>`):** Generates ready-to-review Playwright, Vitest, or Pytest specs inside `reports/<project>/<run-id>/draft-tests/` (both AI-powered and `--template-only` offline modes, preserving the strictly read-only boundary on target repos).
+- [x] **Run history & trend comparison (`harness history <project>`):** Computes pass rates, severity totals, duration/token baselines, and latest-run new vs. resolved finding deltas from saved `reports/`.
 
 ---
 
@@ -48,9 +48,8 @@
 *Focus: Features that expand usefulness for both our repos and the broader community.*
 
 - [x] **Additional `AgentProvider` backends:** Shipped Anthropic (`@anthropic-ai/sdk`) and OpenAI / OpenAI-compatible (`openai` SDK — supports OpenRouter, Groq, and local Ollama) alongside Gemini behind `src/agent/provider.ts`.
-- [ ] **CI & PR integration:** Add `harness format-pr <report.json>` for sticky GitHub PR comments plus a reusable GitHub Actions workflow example.
-- [x] **Repository CI:** GitHub Actions workflow (`.github/workflows/ci.yml`) running `typecheck`, `build`, and `npm test` on pushes and PRs.
-- [ ] **README showcase:** Embed an anonymized real `report.md` example and screenshot in `README.md`.
+- [x] **CI & PR integration:** Shipped `harness format-pr <report.json>` for sticky GitHub PR comments plus a complete GitHub Actions release-gate workflow in `examples/github-actions-ci.yml`.
+- [x] **Repository CI & README showcase:** Added `.github/workflows/ci.yml`, CI/license badges, Mermaid architecture diagram, sample report output, and multi-team manifest templates under `examples/`.
 
 ---
 

@@ -1,0 +1,75 @@
+# Example manifest for a data-heavy SaaS / analytics platform
+# Demonstrates combining deterministic SQL/pipeline reconciliation checks (Phase 1)
+# with diff-aware API & dashboard exploratory verification (Phase 3).
+# Copy into projects/<your-data-app>.yaml and adjust paths/commands.
+
+name: analytics-platform
+path: ../analytics-platform
+baseBranch: main
+
+preflight:
+  - name: warehouse-db-ready
+    command: pg_isready -h localhost -p 5432
+    timeoutMs: 15000
+  - name: load-reconciliation-fixture
+    cwd: pipelines
+    command: pytest -q tests/fixtures/seed_golden_dataset.py
+    timeoutMs: 60000
+    env:
+      DATABASE_URL: postgresql://localhost:5432/analytics_test
+
+deterministic:
+  # 1. Pipeline transformation & SQL reconciliation invariants (row counts, nulls, totals parity)
+  - name: sql-reconciliation-suite
+    cwd: pipelines
+    command: pytest -q tests/reconciliation/
+    timeoutMs: 120000
+    env:
+      DATABASE_URL: postgresql://localhost:5432/analytics_test
+  # 2. Schema contract & duplicate-key checks
+  - name: data-quality-contracts
+    cwd: pipelines
+    command: pytest -q tests/contracts/
+    timeoutMs: 60000
+  # 3. API unit/integration tests
+  - name: api-tests
+    cwd: api
+    command: npm test
+    timeoutMs: 90000
+    env:
+      CI: "true"
+
+services:
+  - name: analytics-api
+    cwd: api
+    command: npm run start:test
+    url: http://localhost:4000
+    healthcheck: http://localhost:4000/health
+    startupTimeoutMs: 30000
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://localhost:5432/analytics_test
+  - name: dashboard-web
+    cwd: web
+    command: npm run preview -- --port 5173 --strictPort
+    url: http://localhost:5173
+    healthcheck: http://localhost:5173
+    startupTimeoutMs: 30000
+
+exploratory:
+  enabled: true
+  provider: anthropic
+  maxSteps: 25
+  allowedOrigins:
+    - http://localhost:4000
+    - http://localhost:5173
+  journeys:
+    - "Summary KPIs returned by GET /api/metrics/summary reconcile cleanly against raw ledger aggregates (no NaN, null totals, or rounding drift)"
+    - "Tenant isolation: Tenant B (separate bearerToken/session) cannot query or export Tenant A matter/billing datasets (returns 403/404)"
+    - "Invalid date ranges, malformed filter parameters, and SQL-like metacharacters return 400 (never 500) with zero unhandled backend exceptions"
+    - "Analytics dashboard renders charts and filter dropdowns with zero console/page errors and updates cleanly when date filters change"
+  instructions: |
+    - Authenticate Tenant A via POST http://localhost:4000/api/test-auth/token with {"tenant":"firm-alpha"} and pass bearerToken on API calls.
+    - Authenticate Tenant B with {"tenant":"firm-beta"} to verify cross-tenant isolation.
+    - Use `browser_select` and `browser_wait_for` when changing date-range or practice-area filters in the dashboard UI.
+    - Check `get_service_logs` for any SQL query warnings, serialization errors, or unhandled rejections.
