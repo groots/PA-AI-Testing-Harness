@@ -169,6 +169,22 @@ export function renderMarkdownReport(report: HarnessRunReport): string {
       }
     }
 
+    if (exp.recommendations && exp.recommendations.length > 0) {
+      lines.push('### Advisory Recommendations (Non-Blocking)');
+      for (const rec of exp.recommendations) {
+        lines.push(`#### [${rec.impact.toUpperCase()} IMPACT] (${rec.area}) ${rec.title}`);
+        lines.push(rec.rationale);
+        if (rec.evidence.length > 0) {
+          lines.push('');
+          lines.push('**Observed Evidence:**');
+          for (const ev of rec.evidence) {
+            lines.push(`- ${ev}`);
+          }
+        }
+        lines.push('');
+      }
+    }
+
     if (exp.recommendedRegressionTests.length > 0) {
       lines.push('### Recommended Deterministic Regression Tests');
       for (const testIdea of exp.recommendedRegressionTests) {
