@@ -61,6 +61,29 @@ export function buildTaskPrompt(input: AgentRunInput): string {
     sections.push(`## Project-Specific Instructions\n${input.extraInstructions.trim()}`);
   }
 
+  if (input.recommend && input.recommend.length > 0) {
+    const scopeNotes: string[] = [];
+    if (input.recommend.includes('ux')) {
+      scopeNotes.push(
+        '- **UX / Accessibility (`area: "ux"` or `"accessibility"`):** Visual polish, light/dark contrast, layout crowding, missing loading/empty states, unclear copy, or missing `aria-label`/accessible names observed in screenshots and DOM snapshots.',
+      );
+    }
+    if (input.recommend.includes('technical')) {
+      scopeNotes.push(
+        '- **Technical / Performance (`area: "technical"` or `"performance"`):** High API latency observed in `http_request`, inconsistent error envelopes, redundant network calls, missing cache/security headers, or noisy warnings in `get_service_logs`.',
+      );
+    }
+    sections.push(
+      [
+        `## Advisory Recommendations Mode (${input.recommend.join(', ')}) — Non-Blocking`,
+        'While executing your functional journeys, also note high-signal improvement ideas in `submit_verdict.recommendations`:',
+        ...scopeNotes,
+        '- **Strictly non-blocking:** Put improvement ideas in `recommendations`, NEVER in `findings`, and NEVER downgrade `status` from `"pass"` to `"warn"`/`"fail"` for advisory recommendations.',
+        '- **Observed-only & zero journey starvation:** Base every recommendation on concrete runtime evidence you already observed (screenshots, DOM snapshots, HTTP timing/headers, service logs) — do not burn extra steps wandering off-script.',
+      ].join('\n'),
+    );
+  }
+
   const git = input.gitContext;
   sections.push(
     [

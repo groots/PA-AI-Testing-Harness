@@ -34,14 +34,39 @@ export const TestedScenarioSchema = z.object({
 });
 export type TestedScenario = z.infer<typeof TestedScenarioSchema>;
 
+export const RecommendationAreaSchema = z.enum([
+  'ux',
+  'technical',
+  'accessibility',
+  'performance',
+]);
+export type RecommendationArea = z.infer<typeof RecommendationAreaSchema>;
+
+export const RecommendationImpactSchema = z.enum(['high', 'medium', 'low']);
+export type RecommendationImpact = z.infer<typeof RecommendationImpactSchema>;
+
+export const RecommendationSchema = z.object({
+  area: RecommendationAreaSchema,
+  impact: RecommendationImpactSchema,
+  title: z.string().min(1),
+  rationale: z.string().min(1),
+  evidence: z.array(z.string()).default([]),
+});
+export type Recommendation = z.infer<typeof RecommendationSchema>;
+
+export const RecommendScopeSchema = z.enum(['ux', 'technical']);
+export type RecommendScope = z.infer<typeof RecommendScopeSchema>;
+
 export const ExploratoryVerdictPayloadSchema = z.object({
   status: VerdictStatusSchema,
   summary: z.string().min(1),
   testedScenarios: z.array(TestedScenarioSchema).default([]),
   findings: z.array(FindingSchema).default([]),
+  recommendations: z.array(RecommendationSchema).default([]),
   recommendedRegressionTests: z.array(z.string()).default([]),
 });
 export type ExploratoryVerdictPayload = z.infer<typeof ExploratoryVerdictPayloadSchema>;
+export type ExploratoryVerdictInput = z.input<typeof ExploratoryVerdictPayloadSchema>;
 
 export interface AgentMetrics {
   provider: string;

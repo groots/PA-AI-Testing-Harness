@@ -434,4 +434,49 @@ describe('End-to-end harness orchestrator', () => {
     expect(report.overallStatus).toBe('pass');
     expect(report.exitCode).toBe(0);
   });
+
+  it('keeps recommendations strictly non-blocking (pass + exitCode 0 even in strict mode)', async () => {
+    const port = await getFreePort();
+    const reportsRoot = makeTempReportsDir();
+    const config = buildFixtureConfig(port);
+    config.manifest.services = [];
+
+    let observedScopes: string[] | undefined;
+    const recProvider = new MockAgentProvider({
+      script: async (input) => {
+        observedScopes = input.recommend;
+        return {
+          status: 'pass',
+          summary: 'All functional journeys passed cleanly.',
+          testedScenarios: [{ name: 'Core check', outcome: 'pass', notes: 'OK' }],
+          findings: [],
+          recommendations: [
+            {
+              area: 'ux',
+              impact: 'medium',
+              title: 'Increase muted caption contrast in dark mode',
+              rationale: 'Secondary timestamps look faint in dark mode screenshot.',
+              evidence: ['Screenshot 01-dark.png'],
+            },
+          ],
+          recommendedRegressionTests: [],
+        };
+      },
+    });
+
+    const report = await runHarness(config, {
+      reportsRoot,
+      agentProvider: recProvider,
+      recommend: ['ux', 'technical'],
+      strict: true,
+    });
+
+    expect(observedScopes).toEqual(['ux', 'technical']);
+    expect(report.overallStatus).toBe('pass');
+    expect(report.exitCode).toBe(0);
+    expect(report.exploratory?.recommendations).toHaveLength(1);
+    const md = fs.readFileSync(report.reportMarkdownPath, 'utf8');
+    expect(md).toContain('### Advisory Recommendations (Non-Blocking)');
+    expect(md).toContain('Increase muted caption contrast in dark mode');
+  });
 });

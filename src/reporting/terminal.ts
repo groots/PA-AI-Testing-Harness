@@ -81,6 +81,16 @@ export function formatTerminalSummary(report: HarnessRunReport): string {
         finding.severity === 'critical' || finding.severity === 'high' ? ANSI.red : ANSI.yellow;
       lines.push(`    - ${sevColor}[${finding.severity.toUpperCase()}]${ANSI.reset} ${finding.title}`);
     }
+    if (exp.recommendations && exp.recommendations.length > 0) {
+      lines.push(
+        `  Recommendations (non-blocking): ${ANSI.cyan}${exp.recommendations.length} suggestion(s)${ANSI.reset}`,
+      );
+      for (const rec of exp.recommendations) {
+        lines.push(
+          `    - ${ANSI.cyan}[${rec.area}/${rec.impact}]${ANSI.reset} ${rec.title}`,
+        );
+      }
+    }
   } else {
     lines.push(`  Exploratory: ${ANSI.dim}skipped${ANSI.reset}`);
   }

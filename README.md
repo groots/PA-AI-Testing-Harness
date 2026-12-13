@@ -140,6 +140,11 @@ npm run harness -- run my-web-app
 npm run harness -- run my-web-app --spec "Verify dark mode toggle persists across reloads"
 npm run harness -- run my-web-app --spec ./specs/checkout-flow.md
 
+# Opt-in non-blocking UX & technical recommendations alongside functional QA
+npm run harness -- run my-web-app --recommend
+npm run harness -- run my-web-app --recommend ux
+npm run harness -- run my-web-app --recommend technical
+
 # Fast deterministic-only loop while iterating
 npm run harness -- run my-web-app --skip-agent
 
@@ -226,6 +231,7 @@ reports/<project>/<YYYYMMDD-HHMMSS>-<short-sha>/
 - `--model <name>` — Override LLM model (defaults: `gemini-3.5-flash-lite`, `claude-sonnet-4-5`, `gpt-4o-mini`).
 - `--base-url <url>` — Override API base URL (e.g., OpenRouter or local Ollama `http://localhost:11434/v1`).
 - `--no-vision` — Disable inline PNG screenshot attachments for text-only models (screenshots still save to `reports/`).
+- `--recommend [areas]` — Collect strictly non-blocking UX and/or technical recommendations (`all`, `ux`, `technical`, or `ux,technical`) observed in screenshots, DOM snapshots, API timing/headers, and logs. Never affects pass/fail status or exit codes.
 - `--max-steps <n>` — Override maximum agent tool-calling turns.
 - `--strict` — Exit with code `1` on `warn` verdicts as well as `fail`.
 - `--json` — Emit structured JSON report(s) to `stdout` (ideal for scripts, hooks, or CI).

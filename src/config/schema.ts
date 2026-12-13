@@ -27,6 +27,7 @@ export const ExploratoryConfigSchema = z.object({
   baseUrl: z.string().url().optional(),
   vision: z.boolean().default(true),
   maxSteps: z.number().int().min(2).max(100).default(25),
+  recommend: z.array(z.enum(['ux', 'technical'])).optional(),
   allowedOrigins: z.array(z.string().url()).default([]),
   journeys: z.array(z.string().min(1)).default([]),
   instructions: z.string().optional(),

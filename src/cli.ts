@@ -19,7 +19,7 @@ import { formatHistorySummary, loadProjectHistory } from './reporting/history.js
 import { renderPrComment } from './reporting/pr-comment.js';
 import { formatTerminalSummary } from './reporting/terminal.js';
 import { runHarness } from './runner/orchestrator.js';
-import { HarnessRunReport } from './types.js';
+import { HarnessRunReport, RecommendScope } from './types.js';
 
 dotenv.config({ quiet: true } as dotenv.DotenvConfigOptions);
 
@@ -33,6 +33,34 @@ function readSpecOption(specOpt?: string): string | undefined {
     return fs.readFileSync(candidatePath, 'utf8');
   }
   return specOpt;
+}
+
+export function parseRecommendOption(raw?: string | boolean): RecommendScope[] | undefined {
+  if (raw === undefined || raw === false) return undefined;
+  if (raw === true) return ['ux', 'technical'];
+
+  const tokens = raw
+    .split(',')
+    .map((t) => t.trim().toLowerCase())
+    .filter(Boolean);
+  if (tokens.length === 0) return ['ux', 'technical'];
+
+  const scopes = new Set<RecommendScope>();
+  for (const token of tokens) {
+    if (token === 'all' || token === 'both') {
+      scopes.add('ux');
+      scopes.add('technical');
+    } else if (token === 'ux') {
+      scopes.add('ux');
+    } else if (token === 'technical' || token === 'tech') {
+      scopes.add('technical');
+    } else {
+      throw new Error(
+        `Invalid --recommend value "${token}". Expected one of: all, ux, technical (or comma-separated ux,technical).`,
+      );
+    }
+  }
+  return Array.from(scopes);
 }
 
 function buildStarterManifest(targetPath: string, customName?: string): ProjectManifest {
@@ -224,6 +252,10 @@ program
   .option('--model <model>', 'Override LLM model name')
   .option('--base-url <url>', 'Override API base URL (e.g., OpenRouter or local Ollama http://localhost:11434/v1)')
   .option('--no-vision', 'Disable inline PNG screenshot attachments for text-only models (screenshots still save to reports/)')
+  .option(
+    '--recommend [areas]',
+    'Collect non-blocking UX and/or technical recommendations during testing (all | ux | technical | ux,technical)',
+  )
   .option('--max-steps <n>', 'Override max agent tool-calling steps', (v) => Number.parseInt(v, 10))
   .option('--strict', 'Exit with code 1 on "warn" verdicts as well as "fail"', false)
   .option('--json', 'Output structured JSON report(s) to stdout', false)
@@ -244,6 +276,7 @@ program
         model?: string;
         baseUrl?: string;
         vision?: boolean;
+        recommend?: string | boolean;
         maxSteps?: number;
         strict?: boolean;
         json?: boolean;
@@ -298,6 +331,7 @@ program
           explicitProvider = normalized;
         }
 
+        const recommend = parseRecommendOption(opts.recommend);
         const specText = readSpecOption(opts.spec);
         const reports = [];
         let worstExitCode: 0 | 1 | 2 = 0;
@@ -316,6 +350,7 @@ program
             model: opts.model,
             baseUrl: opts.baseUrl,
             vision: opts.vision === false ? false : undefined,
+            recommend,
             maxSteps: opts.maxSteps,
             strict: opts.strict,
             onProgress: opts.json ? undefined : (msg) => console.error(`[harness] ${msg}`),

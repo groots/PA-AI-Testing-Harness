@@ -1,4 +1,4 @@
-import { ExploratoryVerdict, GitContext } from '../types.js';
+import { ExploratoryVerdict, GitContext, RecommendScope } from '../types.js';
 import { ToolRegistry } from '../tools/registry.js';
 
 export type ProviderName = 'gemini' | 'anthropic' | 'openai';
@@ -14,6 +14,7 @@ export interface AgentRunInput {
   maxSteps: number;
   model?: string;
   vision?: boolean;
+  recommend?: RecommendScope[];
   tools: ToolRegistry;
 }
 

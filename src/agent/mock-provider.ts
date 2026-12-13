@@ -1,4 +1,4 @@
-import { ExploratoryVerdict, ExploratoryVerdictPayload } from '../types.js';
+import { ExploratoryVerdict, ExploratoryVerdictInput } from '../types.js';
 import { AgentProvider, AgentRunInput } from './provider.js';
 
 export interface MockAgentStep {
@@ -11,9 +11,9 @@ export class MockAgentProvider implements AgentProvider {
 
   constructor(
     private readonly options: {
-      script?: (input: AgentRunInput) => Promise<ExploratoryVerdictPayload> | ExploratoryVerdictPayload;
+      script?: (input: AgentRunInput) => Promise<ExploratoryVerdictInput> | ExploratoryVerdictInput;
       steps?: MockAgentStep[];
-      verdict?: ExploratoryVerdictPayload;
+      verdict?: ExploratoryVerdictInput;
     } = {},
   ) {}
 
@@ -49,13 +49,14 @@ export class MockAgentProvider implements AgentProvider {
       await input.tools.execute(stepsUsed, step.tool, step.args);
     }
 
-    const payload: ExploratoryVerdictPayload = this.options.verdict ?? {
+    const payload: ExploratoryVerdictInput = this.options.verdict ?? {
       status: 'pass',
       summary: `Mock verification completed for ${input.projectName}.`,
       testedScenarios: [
         { name: 'Mock smoke check', outcome: 'pass', notes: 'Executed via MockAgentProvider' },
       ],
       findings: [],
+      recommendations: [],
       recommendedRegressionTests: [],
     };
 

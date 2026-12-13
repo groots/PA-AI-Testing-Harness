@@ -11,6 +11,7 @@ import {
   ExploratoryVerdict,
   HarnessRunReport,
   OverallRunStatus,
+  RecommendScope,
   ScreenshotRecord,
   ServiceBootSummary,
   ToolCallTrace,
@@ -32,6 +33,7 @@ export interface HarnessRunOptions {
   model?: string;
   baseUrl?: string;
   vision?: boolean;
+  recommend?: RecommendScope[];
   maxSteps?: number;
   strict?: boolean;
   agentProvider?: AgentProvider;
@@ -187,6 +189,7 @@ export async function runHarness(
         maxSteps: options.maxSteps ?? config.manifest.exploratory.maxSteps,
         model: options.model ?? config.manifest.exploratory.model,
         vision: options.vision ?? config.manifest.exploratory.vision,
+        recommend: options.recommend ?? config.manifest.exploratory.recommend,
         tools,
       });
     } catch (err) {

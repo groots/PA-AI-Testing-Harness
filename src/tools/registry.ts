@@ -310,6 +310,25 @@ export class ToolRegistry {
               items: { type: 'string' },
               description: 'Concrete deterministic tests worth adding to prevent future regressions',
             },
+            recommendations: {
+              type: 'array',
+              description:
+                'Optional non-blocking UX or technical improvement recommendations observed during live testing (only populate when requested; never affects pass/fail status)',
+              items: {
+                type: 'object',
+                properties: {
+                  area: {
+                    type: 'string',
+                    enum: ['ux', 'technical', 'accessibility', 'performance'],
+                  },
+                  impact: { type: 'string', enum: ['high', 'medium', 'low'] },
+                  title: { type: 'string' },
+                  rationale: { type: 'string' },
+                  evidence: { type: 'array', items: { type: 'string' } },
+                },
+                required: ['area', 'impact', 'title', 'rationale'],
+              },
+            },
           },
           required: ['status', 'summary', 'testedScenarios', 'findings'],
         },

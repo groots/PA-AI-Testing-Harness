@@ -2,10 +2,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { buildTaskPrompt } from '../agent/prompts.js';
 import { loadProjectConfig } from '../config/loader.js';
 import { draftRegressionTests } from '../reporting/draft-tests.js';
 import { formatHistorySummary, loadProjectHistory } from '../reporting/history.js';
 import { renderPrComment } from '../reporting/pr-comment.js';
+import { renderMarkdownReport } from '../reporting/reporter.js';
+import { formatTerminalSummary } from '../reporting/terminal.js';
+import { ServiceLifecycleManager } from '../runner/lifecycle.js';
+import { ToolRegistry } from '../tools/registry.js';
 import { HarnessRunReport } from '../types.js';
 
 const tempDirs: string[] = [];
@@ -109,6 +114,22 @@ function makeSampleReport(overrides: Partial<HarnessRunReport> = {}): HarnessRun
         },
       ],
       recommendedRegressionTests: ['Assert GET /api/search?q= returns 400 or empty list'],
+      recommendations: [
+        {
+          area: 'ux',
+          impact: 'medium',
+          title: 'Add empty-state guidance when search returns 0 matches',
+          rationale: 'Blank whitespace makes it unclear whether search finished loading.',
+          evidence: ['Screenshot 01-home.png'],
+        },
+        {
+          area: 'performance',
+          impact: 'high',
+          title: 'Cache /api/search suggestions for repeated filter toggles',
+          rationale: 'Observed 420ms repeated query latency on identical filter switches.',
+          evidence: ['http_request GET /api/search took 420ms twice'],
+        },
+      ],
       metrics: {
         provider: 'anthropic',
         model: 'claude-sonnet-4-5',
@@ -146,7 +167,16 @@ describe('format-pr comment renderer', () => {
     expect(md).toContain('<summary>Additional Findings (1 medium/low)</summary>');
     expect(md).toContain('<summary>Tested Scenarios (2)</summary>');
     expect(md).toContain('<summary>Recommended Deterministic Regression Tests (1)</summary>');
+    expect(md).toContain('<summary>Advisory Recommendations — Non-Blocking (2)</summary>');
+    expect(md).toContain('Add empty-state guidance when search returns 0 matches');
     expect(md).toContain('`anthropic/claude-sonnet-4-5`');
+
+    const fullMd = renderMarkdownReport(report);
+    expect(fullMd).toContain('### Advisory Recommendations (Non-Blocking)');
+    expect(fullMd).toContain('#### [HIGH IMPACT] (performance) Cache /api/search suggestions');
+
+    const term = formatTerminalSummary(report);
+    expect(term).toContain('Recommendations (non-blocking): 2 suggestion(s)');
   });
 });
 
@@ -191,6 +221,7 @@ describe('quality baseline & run history', () => {
           },
         ],
         recommendedRegressionTests: [],
+        recommendations: [],
         metrics: {
           provider: 'gemini',
           model: 'gemini-3.5-flash-lite',
@@ -281,5 +312,39 @@ describe('examples/ manifests schema validation', () => {
     const webCfg = loadProjectConfig('examples/fullstack-multiuser.yaml');
     expect(webCfg.manifest.name).toBe('multiuser-webapp');
     expect(webCfg.manifest.gitRepos).toEqual(['backend', 'frontend']);
+  });
+});
+
+describe('advisory recommendations prompt builder', () => {
+  it('injects non-blocking UX/technical guidance only when recommend scopes are enabled', () => {
+    const tmp = makeTempDir('harness-prompt-');
+    const tools = new ToolRegistry({
+      projectRoot: tmp,
+      allowedOrigins: [],
+      screenshotsDir: tmp,
+      lifecycle: new ServiceLifecycleManager(),
+    });
+    const baseInput = {
+      projectName: 'demo',
+      projectRoot: tmp,
+      gitContext: makeSampleReport().git,
+      journeys: ['Home loads'],
+      serviceUrls: { web: 'http://localhost:3000' },
+      maxSteps: 10,
+      tools,
+    };
+
+    const withoutRec = buildTaskPrompt(baseInput);
+    expect(withoutRec).not.toContain('Advisory Recommendations Mode');
+
+    const uxOnly = buildTaskPrompt({ ...baseInput, recommend: ['ux'] });
+    expect(uxOnly).toContain('Advisory Recommendations Mode (ux) — Non-Blocking');
+    expect(uxOnly).toContain('UX / Accessibility');
+    expect(uxOnly).not.toContain('Technical / Performance');
+
+    const both = buildTaskPrompt({ ...baseInput, recommend: ['ux', 'technical'] });
+    expect(both).toContain('UX / Accessibility');
+    expect(both).toContain('Technical / Performance');
+    expect(both).toContain('Strictly non-blocking');
   });
 });

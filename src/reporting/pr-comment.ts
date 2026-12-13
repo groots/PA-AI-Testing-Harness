@@ -150,6 +150,23 @@ export function renderPrComment(report: HarnessRunReport): string {
       lines.push('');
     }
 
+    if (exp.recommendations && exp.recommendations.length > 0) {
+      lines.push('<details>');
+      lines.push(
+        `<summary>Advisory Recommendations — Non-Blocking (${exp.recommendations.length})</summary>`,
+      );
+      lines.push('');
+      for (const rec of exp.recommendations) {
+        lines.push(`- **[${rec.area.toUpperCase()} / ${rec.impact} impact] ${rec.title}** — ${rec.rationale}`);
+        if (rec.evidence.length > 0) {
+          lines.push(`  - *Evidence:* ${rec.evidence.join('; ')}`);
+        }
+      }
+      lines.push('');
+      lines.push('</details>');
+      lines.push('');
+    }
+
     if (exp.recommendedRegressionTests.length > 0) {
       lines.push('<details>');
       lines.push(
