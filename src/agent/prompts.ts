@@ -76,8 +76,9 @@ export function buildTaskPrompt(input: AgentRunInput): string {
     sections.push(
       [
         `## Advisory Recommendations Mode (${input.recommend.join(', ')}) — Non-Blocking`,
-        'While executing your functional journeys, also note high-signal improvement ideas in `submit_verdict.recommendations`:',
+        'While executing your functional journeys, actively look for concrete, actionable improvement opportunities and report them in `submit_verdict.recommendations`:',
         ...scopeNotes,
+        '- **NO praise or pass confirmations:** NEVER submit compliments or confirmations like "UI looks clean", "Good contrast", or "Endpoint works well" as recommendations. Every entry MUST propose a specific, concrete change (UX polish, missing empty/loading/error state, accessibility gap, edge-case handling, data validation, caching, latency, or header hardening) with an imperative title (e.g., "Add ...", "Handle ...", "Increase ...", "Cache ..."). If you genuinely observe nothing worth improving, return `recommendations: []`.',
         '- **Strictly non-blocking:** Put improvement ideas in `recommendations`, NEVER in `findings`, and NEVER downgrade `status` from `"pass"` to `"warn"`/`"fail"` for advisory recommendations.',
         '- **Observed-only & zero journey starvation:** Base every recommendation on concrete runtime evidence you already observed (screenshots, DOM snapshots, HTTP timing/headers, service logs) — do not burn extra steps wandering off-script.',
       ].join('\n'),

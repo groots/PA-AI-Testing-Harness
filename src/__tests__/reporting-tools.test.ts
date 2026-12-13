@@ -345,6 +345,7 @@ describe('advisory recommendations prompt builder', () => {
     const both = buildTaskPrompt({ ...baseInput, recommend: ['ux', 'technical'] });
     expect(both).toContain('UX / Accessibility');
     expect(both).toContain('Technical / Performance');
+    expect(both).toContain('NO praise or pass confirmations');
     expect(both).toContain('Strictly non-blocking');
   });
 });
