@@ -313,7 +313,7 @@ export class ToolRegistry {
             recommendations: {
               type: 'array',
               description:
-                'Optional non-blocking UX or technical improvement recommendations observed during live testing (only populate when requested; never affects pass/fail status)',
+                'Optional non-blocking, ACTIONABLE UX or technical improvement proposals observed during live testing (only populate when requested; NEVER include praise or pass confirmations; leave empty if no concrete improvements are needed)',
               items: {
                 type: 'object',
                 properties: {
@@ -322,8 +322,15 @@ export class ToolRegistry {
                     enum: ['ux', 'technical', 'accessibility', 'performance'],
                   },
                   impact: { type: 'string', enum: ['high', 'medium', 'low'] },
-                  title: { type: 'string' },
-                  rationale: { type: 'string' },
+                  title: {
+                    type: 'string',
+                    description:
+                      'Imperative actionable change (e.g., "Add empty-state copy for zero results") — NEVER praise or confirmation text',
+                  },
+                  rationale: {
+                    type: 'string',
+                    description: 'Specific user, edge-case, data, or engineering benefit of making this change',
+                  },
                   evidence: { type: 'array', items: { type: 'string' } },
                 },
                 required: ['area', 'impact', 'title', 'rationale'],
