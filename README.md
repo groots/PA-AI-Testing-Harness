@@ -163,8 +163,9 @@ npm run harness -- run my-web-app --provider openai --model gpt-4o-mini
 # Local Ollama (pass --no-vision for text-only models)
 npm run harness -- run my-web-app --provider openai --base-url http://localhost:11434/v1 --model qwen2.5-coder:14b --no-vision
 
-# Google Gemini
-npm run harness -- run my-web-app --provider gemini --model gemini-3.5-pro --max-steps 35
+# Google Gemini with automatic failover if the primary model hits 503 UNAVAILABLE
+npm run harness -- run my-web-app --provider gemini --fallback-provider anthropic
+npm run harness -- run my-web-app --provider gemini --fallback-model gemini-2.5-flash
 ```
 
 ### Track quality baselines, format PR sign-offs & draft regression tests
@@ -229,6 +230,8 @@ reports/<project>/<YYYYMMDD-HHMMSS>-<short-sha>/
 - `--diff-ref <ref>` — Override git diff base ref (e.g., `main...HEAD`, `HEAD~1`).
 - `--provider <name>` — Select LLM provider (`gemini`, `anthropic`, or `openai`). Auto-detects when only one provider key is set in `.env`.
 - `--model <name>` — Override LLM model (defaults: `gemini-3.5-flash-lite`, `claude-sonnet-4-5`, `gpt-4o-mini`).
+- `--fallback-provider <name>` — Automatic fallback provider on `503`/`429`/`529` outages after retries (also configurable via `HARNESS_FALLBACK_PROVIDER` or `exploratory.fallbackProvider`).
+- `--fallback-model <name>` — Automatic fallback model on `503`/`429`/`529` outages after retries (also configurable via `HARNESS_FALLBACK_MODEL`, `GEMINI_FALLBACK_MODEL`, or `exploratory.fallbackModel`).
 - `--base-url <url>` — Override API base URL (e.g., OpenRouter or local Ollama `http://localhost:11434/v1`).
 - `--no-vision` — Disable inline PNG screenshot attachments for text-only models (screenshots still save to `reports/`).
 - `--recommend [areas]` — Collect strictly non-blocking UX and/or technical recommendations (`all`, `ux`, `technical`, or `ux,technical`) observed in screenshots, DOM snapshots, API timing/headers, and logs. Never affects pass/fail status or exit codes.

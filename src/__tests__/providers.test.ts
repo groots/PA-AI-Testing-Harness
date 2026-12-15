@@ -8,7 +8,11 @@ import {
   AnthropicAgentProvider,
   AnthropicMessagesClient,
 } from '../agent/anthropic-provider.js';
-import { createAgentProvider, resolveProviderName } from '../agent/factory.js';
+import {
+  createAgentProvider,
+  createFallbackAgentProvider,
+  resolveProviderName,
+} from '../agent/factory.js';
 import {
   OpenAIAgentProvider,
   OpenAIChatClient,
@@ -113,6 +117,48 @@ describe('provider factory & resolution', () => {
     expect(() => resolveProviderName({ env: { HARNESS_PROVIDER: 'bogus' } })).toThrow(
       /Invalid HARNESS_PROVIDER/,
     );
+  });
+
+  it('resolves fallback provider/model and returns null when unconfigured or identical', () => {
+    expect(
+      createFallbackAgentProvider({
+        primaryProviderName: 'gemini',
+        primaryModel: 'gemini-3.5-flash-lite',
+        env: { GEMINI_API_KEY: 'g' },
+      }),
+    ).toBeNull();
+
+    // Same provider + same model -> null (avoid pointless retry loop)
+    expect(
+      createFallbackAgentProvider({
+        primaryProviderName: 'gemini',
+        primaryModel: 'gemini-3.5-flash-lite',
+        explicitFallbackModel: 'gemini-3.5-flash-lite',
+        env: { GEMINI_API_KEY: 'g' },
+      }),
+    ).toBeNull();
+
+    // Gemini fallback model via GEMINI_FALLBACK_MODEL
+    const modelFallback = createFallbackAgentProvider({
+      primaryProviderName: 'gemini',
+      primaryModel: 'gemini-3.5-flash-lite',
+      env: { GEMINI_API_KEY: 'g', GEMINI_FALLBACK_MODEL: 'gemini-2.5-flash' },
+    });
+    expect(modelFallback?.providerName).toBe('gemini');
+    expect(modelFallback?.model).toBe('gemini-2.5-flash');
+
+    // Cross-provider fallback via HARNESS_FALLBACK_PROVIDER
+    const providerFallback = createFallbackAgentProvider({
+      primaryProviderName: 'gemini',
+      env: {
+        GEMINI_API_KEY: 'g',
+        ANTHROPIC_API_KEY: 'a',
+        HARNESS_FALLBACK_PROVIDER: 'anthropic',
+        HARNESS_FALLBACK_MODEL: 'claude-sonnet-4-5',
+      },
+    });
+    expect(providerFallback?.providerName).toBe('anthropic');
+    expect(providerFallback?.model).toBe('claude-sonnet-4-5');
   });
 });
 

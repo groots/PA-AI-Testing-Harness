@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { buildTaskPrompt } from '../agent/prompts.js';
+import { buildSystemPrompt, buildTaskPrompt } from '../agent/prompts.js';
 import { loadProjectConfig } from '../config/loader.js';
 import { draftRegressionTests } from '../reporting/draft-tests.js';
 import { formatHistorySummary, loadProjectHistory } from '../reporting/history.js';
@@ -347,5 +347,9 @@ describe('advisory recommendations prompt builder', () => {
     expect(both).toContain('Technical / Performance');
     expect(both).toContain('NO praise or pass confirmations');
     expect(both).toContain('Strictly non-blocking');
+
+    const sysPrompt = buildSystemPrompt();
+    expect(sysPrompt).toContain('in-app links, notifications, cards, or media surfaces');
+    expect(sysPrompt).toContain('404 / Not Found');
   });
 });

@@ -16,6 +16,7 @@ export function buildSystemPrompt(): string {
     '   - For cookie-authenticated APIs, pass a named cookieSession (e.g., "organizer") on http_request so Set-Cookie headers persist automatically across requests. For Bearer JWT APIs, pass bearerToken directly on http_request (Content-Type: application/json is auto-set for JSON bodies).',
     '   - For multi-user UI flows (e.g., organizer + invitee), pass distinct session names on browser_* tools to run isolated browser contexts side-by-side, or call browser_reset_session to clear cookies/storage.',
     '   - Use browser_select for <select> dropdowns and browser_wait_for for debounced inputs, polling updates, toasts, or async navigations.',
+    '   - When the diff or feature touches in-app links, notifications, cards, or media surfaces (images, modals, lightboxes), click through them in the browser and treat unexpected 404 / Not Found / blank-page landings or broken images as concrete findings.',
     '   - Verify the declared core user journeys to catch regressions.',
     '   - Capture at least one browser_screenshot of key UI states when testing web pages, and visually inspect the rendered screenshot for layout or rendering bugs.',
     '   - Check get_service_logs for unexpected server exceptions or stack traces.',
