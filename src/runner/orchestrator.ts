@@ -1,7 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createAgentProvider } from '../agent/factory.js';
+import {
+  createAgentProvider,
+  createFallbackAgentProvider,
+  isProviderName,
+} from '../agent/factory.js';
 import { AgentProvider, ProviderName } from '../agent/provider.js';
+import { isRetryableProviderError } from '../agent/retry.js';
 import { LoadedProjectConfig } from '../config/schema.js';
 import { extractGitContext } from '../git/diff.js';
 import { writeReportFiles } from '../reporting/reporter.js';
@@ -31,12 +36,15 @@ export interface HarnessRunOptions {
   diffRef?: string;
   provider?: ProviderName;
   model?: string;
+  fallbackProvider?: ProviderName;
+  fallbackModel?: string;
   baseUrl?: string;
   vision?: boolean;
   recommend?: RecommendScope[];
   maxSteps?: number;
   strict?: boolean;
   agentProvider?: AgentProvider;
+  fallbackAgentProvider?: AgentProvider;
   onProgress?: (message: string) => void;
 }
 
@@ -177,8 +185,7 @@ export async function runHarness(
         serviceUrls[svc.name] = svc.url;
       }
 
-      progress(`Running exploratory agent (${provider.name})...`);
-      exploratory = await provider.run({
+      const baseRunInput = {
         projectName: config.manifest.name,
         projectRoot: config.resolvedProjectPath,
         gitContext: git,
@@ -187,11 +194,57 @@ export async function runHarness(
         extraInstructions: config.manifest.exploratory.instructions,
         serviceUrls,
         maxSteps: options.maxSteps ?? config.manifest.exploratory.maxSteps,
-        model: options.model ?? config.manifest.exploratory.model,
         vision: options.vision ?? config.manifest.exploratory.vision,
         recommend: options.recommend ?? config.manifest.exploratory.recommend,
         tools,
-      });
+      };
+      const primaryModel = options.model ?? config.manifest.exploratory.model;
+
+      progress(`Running exploratory agent (${provider.name})...`);
+      try {
+        exploratory = await provider.run({
+          ...baseRunInput,
+          model: primaryModel,
+        });
+      } catch (primaryErr) {
+        if (!isRetryableProviderError(primaryErr)) {
+          throw primaryErr;
+        }
+
+        const primaryProviderName: ProviderName = isProviderName(provider.name)
+          ? provider.name
+          : 'gemini';
+
+        const resolvedFallback = options.fallbackAgentProvider
+          ? {
+              provider: options.fallbackAgentProvider,
+              providerName: options.fallbackAgentProvider.name,
+              model: options.fallbackModel ?? config.manifest.exploratory.fallbackModel,
+            }
+          : createFallbackAgentProvider({
+              primaryProviderName,
+              primaryModel,
+              explicitFallbackProvider: options.fallbackProvider,
+              manifestFallbackProvider: config.manifest.exploratory.fallbackProvider,
+              explicitFallbackModel: options.fallbackModel,
+              manifestFallbackModel: config.manifest.exploratory.fallbackModel,
+              baseUrl: options.baseUrl ?? config.manifest.exploratory.baseUrl,
+            });
+
+        if (!resolvedFallback) {
+          throw primaryErr;
+        }
+
+        const errMsg = primaryErr instanceof Error ? primaryErr.message.slice(0, 140) : String(primaryErr);
+        progress(
+          `Primary provider "${provider.name}" unavailable (${errMsg}); failing over to "${resolvedFallback.providerName}"${resolvedFallback.model ? `/${resolvedFallback.model}` : ''}...`,
+        );
+
+        exploratory = await resolvedFallback.provider.run({
+          ...baseRunInput,
+          model: resolvedFallback.model,
+        });
+      }
     } catch (err) {
       runtimeError = err instanceof Error ? err.message : String(err);
     } finally {

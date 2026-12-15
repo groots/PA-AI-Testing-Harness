@@ -99,3 +99,81 @@ export function createAgentProvider(options: CreateAgentProviderOptions = {}): A
       });
   }
 }
+
+export interface CreateFallbackProviderOptions {
+  primaryProviderName: ProviderName;
+  primaryModel?: string;
+  explicitFallbackProvider?: ProviderName;
+  manifestFallbackProvider?: ProviderName;
+  explicitFallbackModel?: string;
+  manifestFallbackModel?: string;
+  baseUrl?: string;
+  env?: NodeJS.ProcessEnv;
+}
+
+export interface ResolvedFallbackAgent {
+  provider: AgentProvider;
+  providerName: ProviderName;
+  model?: string;
+}
+
+export function createFallbackAgentProvider(
+  options: CreateFallbackProviderOptions,
+): ResolvedFallbackAgent | null {
+  const env = options.env ?? process.env;
+
+  let envFallbackProvider: ProviderName | undefined;
+  const rawEnvProv = env.HARNESS_FALLBACK_PROVIDER?.trim().toLowerCase();
+  if (rawEnvProv) {
+    if (!isProviderName(rawEnvProv)) {
+      throw new Error(
+        `Invalid HARNESS_FALLBACK_PROVIDER="${env.HARNESS_FALLBACK_PROVIDER}". Expected one of: ${VALID_PROVIDERS.join(', ')}.`,
+      );
+    }
+    envFallbackProvider = rawEnvProv;
+  }
+
+  const targetProvider =
+    options.explicitFallbackProvider ??
+    options.manifestFallbackProvider ??
+    envFallbackProvider;
+
+  const envFallbackModel =
+    env.HARNESS_FALLBACK_MODEL?.trim() ||
+    ((targetProvider ?? options.primaryProviderName) === 'gemini'
+      ? env.GEMINI_FALLBACK_MODEL?.trim()
+      : undefined);
+
+  const targetModel =
+    options.explicitFallbackModel ??
+    options.manifestFallbackModel ??
+    envFallbackModel;
+
+  // No fallback configured at all
+  if (!targetProvider && !targetModel) {
+    return null;
+  }
+
+  const resolvedProviderName: ProviderName = targetProvider ?? options.primaryProviderName;
+
+  // Avoid failing over to the exact same provider + model
+  if (
+    resolvedProviderName === options.primaryProviderName &&
+    (!targetModel || targetModel === options.primaryModel)
+  ) {
+    return null;
+  }
+
+  const provider = createAgentProvider({
+    explicitProvider: resolvedProviderName,
+    model: targetModel,
+    baseUrl: options.baseUrl,
+    env,
+  });
+
+  return {
+    provider,
+    providerName: resolvedProviderName,
+    model: targetModel,
+  };
+}

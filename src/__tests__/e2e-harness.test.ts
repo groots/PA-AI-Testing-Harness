@@ -479,4 +479,57 @@ describe('End-to-end harness orchestrator', () => {
     expect(md).toContain('### Advisory Recommendations (Non-Blocking)');
     expect(md).toContain('Increase muted caption contrast in dark mode');
   });
+
+  it('fails over to fallbackAgentProvider on 503 UNAVAILABLE, but not on 401 auth errors', async () => {
+    const port = await getFreePort();
+    const reportsRoot = makeTempReportsDir();
+    const config = buildFixtureConfig(port);
+    config.manifest.services = [];
+
+    const unavailablePrimary = {
+      name: 'gemini',
+      run: async () => {
+        throw Object.assign(new Error('503 UNAVAILABLE: model overloaded'), { status: 503 });
+      },
+    };
+    const fallback = new MockAgentProvider({
+      verdict: {
+        status: 'pass',
+        summary: 'Fallback provider completed verification cleanly.',
+        testedScenarios: [{ name: 'Fallback run', outcome: 'pass', notes: 'OK' }],
+        findings: [],
+        recommendedRegressionTests: [],
+      },
+    });
+
+    const progressMessages: string[] = [];
+    const passReport = await runHarness(config, {
+      reportsRoot,
+      agentProvider: unavailablePrimary,
+      fallbackAgentProvider: fallback,
+      fallbackModel: 'fallback-model-1',
+      onProgress: (m) => progressMessages.push(m),
+    });
+
+    expect(passReport.overallStatus).toBe('pass');
+    expect(passReport.exitCode).toBe(0);
+    expect(passReport.exploratory?.summary).toContain('Fallback provider completed');
+    expect(progressMessages.some((m) => m.includes('failing over to'))).toBe(true);
+
+    // Non-retryable 401 should NOT trigger fallback
+    const authErrorPrimary = {
+      name: 'gemini',
+      run: async () => {
+        throw Object.assign(new Error('401 Invalid API key'), { status: 401 });
+      },
+    };
+    const errReport = await runHarness(config, {
+      reportsRoot,
+      agentProvider: authErrorPrimary,
+      fallbackAgentProvider: fallback,
+    });
+    expect(errReport.overallStatus).toBe('error');
+    expect(errReport.exitCode).toBe(2);
+    expect(errReport.error).toContain('401 Invalid API key');
+  });
 });

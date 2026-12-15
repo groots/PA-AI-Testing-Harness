@@ -250,6 +250,8 @@ program
   .option('--diff-ref <ref>', 'Override git diff comparison ref (e.g. main...HEAD or HEAD~1)')
   .option('--provider <provider>', `LLM provider (${VALID_PROVIDERS.join(' | ')})`)
   .option('--model <model>', 'Override LLM model name')
+  .option('--fallback-provider <provider>', `Fallback LLM provider on 503/429/529 outages (${VALID_PROVIDERS.join(' | ')})`)
+  .option('--fallback-model <model>', 'Fallback LLM model name on 503/429/529 outages')
   .option('--base-url <url>', 'Override API base URL (e.g., OpenRouter or local Ollama http://localhost:11434/v1)')
   .option('--no-vision', 'Disable inline PNG screenshot attachments for text-only models (screenshots still save to reports/)')
   .option(
@@ -274,6 +276,8 @@ program
         diffRef?: string;
         provider?: string;
         model?: string;
+        fallbackProvider?: string;
+        fallbackModel?: string;
         baseUrl?: string;
         vision?: boolean;
         recommend?: string | boolean;
@@ -331,6 +335,17 @@ program
           explicitProvider = normalized;
         }
 
+        let explicitFallbackProvider: ProviderName | undefined;
+        if (opts.fallbackProvider) {
+          const normalized = opts.fallbackProvider.trim().toLowerCase();
+          if (!isProviderName(normalized)) {
+            throw new Error(
+              `Invalid --fallback-provider "${opts.fallbackProvider}". Expected one of: ${VALID_PROVIDERS.join(', ')}.`,
+            );
+          }
+          explicitFallbackProvider = normalized;
+        }
+
         const recommend = parseRecommendOption(opts.recommend);
         const specText = readSpecOption(opts.spec);
         const reports = [];
@@ -348,6 +363,8 @@ program
             diffRef: opts.diffRef,
             provider: explicitProvider,
             model: opts.model,
+            fallbackProvider: explicitFallbackProvider,
+            fallbackModel: opts.fallbackModel,
             baseUrl: opts.baseUrl,
             vision: opts.vision === false ? false : undefined,
             recommend,
@@ -452,6 +469,8 @@ program
         templateOnly?: boolean;
         provider?: string;
         model?: string;
+        fallbackProvider?: string;
+        fallbackModel?: string;
         baseUrl?: string;
       },
     ) => {

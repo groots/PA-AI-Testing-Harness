@@ -24,6 +24,8 @@ export const ExploratoryConfigSchema = z.object({
   enabled: z.boolean().default(true),
   provider: z.enum(['gemini', 'anthropic', 'openai']).optional(),
   model: z.string().optional(),
+  fallbackProvider: z.enum(['gemini', 'anthropic', 'openai']).optional(),
+  fallbackModel: z.string().optional(),
   baseUrl: z.string().url().optional(),
   vision: z.boolean().default(true),
   maxSteps: z.number().int().min(2).max(100).default(25),
