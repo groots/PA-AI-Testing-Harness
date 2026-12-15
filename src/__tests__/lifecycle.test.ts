@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ServiceLifecycleManager } from '../runner/lifecycle.js';
 
 const tempDirs: string[] = [];
@@ -62,10 +62,16 @@ describe('ServiceLifecycleManager', () => {
 
       const res = await fetch(`${baseUrl}/api/tasks`);
       expect(res.status).toBe(200);
+      await res.text();
 
-      const logs = manager.getServiceLogs('web', 20);
-      expect(logs).toContain('sample-app listening');
-      expect(logs).toContain('GET /api/tasks');
+      await vi.waitFor(
+        () => {
+          const logs = manager.getServiceLogs('web', 20);
+          expect(logs).toContain('sample-app listening');
+          expect(logs).toContain('GET /api/tasks');
+        },
+        { timeout: 2_000, interval: 25 },
+      );
     } finally {
       await manager.stopAll();
     }
