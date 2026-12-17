@@ -17,6 +17,7 @@ export function buildSystemPrompt(): string {
     '   - For multi-user UI flows (e.g., organizer + invitee), pass distinct session names on browser_* tools to run isolated browser contexts side-by-side, or call browser_reset_session to clear cookies/storage.',
     '   - Use browser_select for <select> dropdowns and browser_wait_for for debounced inputs, polling updates, toasts, or async navigations.',
     '   - When the diff or feature touches in-app links, notifications, cards, or media surfaces (images, modals, lightboxes), click through them in the browser and treat unexpected 404 / Not Found / blank-page landings or broken images as concrete findings.',
+    '   - If a `--spec` is provided, ALWAYS test EVERY `--spec` criterion FIRST before running any baseline manifest journeys, and report an explicit `[SPEC] <criterion>` entry in `testedScenarios` for each item (`pass`, `fail`, `warn`, or `skipped`). NEVER report `status: "pass"` if any `--spec` criterion was skipped or unverified.',
     '   - Verify the declared core user journeys to catch regressions.',
     '   - Capture at least one browser_screenshot of key UI states when testing web pages, and visually inspect the rendered screenshot for layout or rendering bugs.',
     '   - Check get_service_logs for unexpected server exceptions or stack traces.',
@@ -47,19 +48,54 @@ export function buildTaskPrompt(input: AgentRunInput): string {
     );
   }
 
-  if (input.specText?.trim()) {
-    sections.push(`## Feature Spec / Verification Focus\n${input.specText.trim()}`);
+  const hasSpec = Boolean(input.specText?.trim());
+
+  if (hasSpec) {
+    sections.push(
+      [
+        '## PRIMARY OBJECTIVE: Feature Spec (`--spec`) — TEST THIS FIRST',
+        input.specText!.trim(),
+        '',
+        '**Mandatory `--spec` Rules:**',
+        '1. Exercise and verify EVERY requirement above FIRST (using live `browser_*` and/or `http_request` tools as applicable) BEFORE touching any baseline manifest journeys.',
+        '2. In `submit_verdict.testedScenarios`, include an explicit entry prefixed with `[SPEC] ` for each requirement in this spec with its honest outcome (`pass`, `fail`, `warn`, or `skipped`).',
+        '3. NEVER submit `status: "pass"` if any `[SPEC]` requirement was `skipped` or not actually exercised.',
+      ].join('\n'),
+    );
   }
 
-  if (input.journeys.length > 0) {
+  if (input.journeys.length > 0 && !input.specOnly) {
+    const heading = hasSpec
+      ? '## Secondary Baseline Journeys (Run ONLY AFTER all `--spec` criteria are verified)'
+      : '## Core Journeys & Invariants';
     sections.push(
-      '## Core Journeys & Invariants\n' +
+      `${heading}\n` +
         input.journeys.map((j, idx) => `${idx + 1}. ${j}`).join('\n'),
     );
   }
 
   if (input.extraInstructions?.trim()) {
-    sections.push(`## Project-Specific Instructions\n${input.extraInstructions.trim()}`);
+    if (input.specOnly) {
+      sections.push(
+        [
+          '## Auth & Environment Reference (`--spec-only` mode)',
+          '_Use ONLY the authentication, URL, and environment details below needed to execute the `--spec` criteria above. Skip any unrelated baseline test plans._',
+          '',
+          input.extraInstructions.trim(),
+        ].join('\n'),
+      );
+    } else if (hasSpec) {
+      sections.push(
+        [
+          '## Project-Specific Auth & Baseline Instructions',
+          '_Use auth/setup notes below immediately for `--spec`; run any unrelated baseline steps ONLY AFTER all `--spec` criteria are complete._',
+          '',
+          input.extraInstructions.trim(),
+        ].join('\n'),
+      );
+    } else {
+      sections.push(`## Project-Specific Instructions\n${input.extraInstructions.trim()}`);
+    }
   }
 
   if (input.recommend && input.recommend.length > 0) {

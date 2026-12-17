@@ -532,4 +532,90 @@ describe('End-to-end harness orchestrator', () => {
     expect(errReport.exitCode).toBe(2);
     expect(errReport.error).toContain('401 Invalid API key');
   });
+
+  it('prevents silent false-green passes when --spec items are skipped or omitted, and supports --spec-only', async () => {
+    const port = await getFreePort();
+    const reportsRoot = makeTempReportsDir();
+    const config = buildFixtureConfig(port);
+    config.manifest.services = [];
+
+    // 1. --spec-only without --spec throws clearly
+    await expect(
+      runHarness(config, {
+        reportsRoot,
+        specOnly: true,
+        agentProvider: new MockAgentProvider(),
+      }),
+    ).rejects.toThrow(/--spec-only requires --spec/);
+
+    // 2. Agent omits [SPEC] scenarios and tries to return status: "pass" -> downgraded to "warn"
+    const omittedSpecProvider = new MockAgentProvider({
+      verdict: {
+        status: 'pass',
+        summary: 'Ran baseline journeys only.',
+        testedScenarios: [{ name: 'Baseline home page', outcome: 'pass', notes: 'OK' }],
+        findings: [],
+        recommendedRegressionTests: [],
+      },
+    });
+    const omittedReport = await runHarness(config, {
+      reportsRoot,
+      specText: 'Verify /settings and /invite UI',
+      agentProvider: omittedSpecProvider,
+    });
+    expect(omittedReport.overallStatus).toBe('warn');
+    expect(omittedReport.exploratory?.summary).toContain('downgraded from pass to warn');
+
+    // 3. Agent marks a [SPEC] item skipped and tries to return "pass" -> downgraded to "warn" (and exitCode 1 with --strict)
+    const skippedSpecProvider = new MockAgentProvider({
+      verdict: {
+        status: 'pass',
+        summary: 'Checked settings, ran out of steps for invite.',
+        testedScenarios: [
+          { name: '[SPEC] Settings focus toggle', outcome: 'pass', notes: 'Verified' },
+          { name: '[SPEC] Invite hub UI', outcome: 'skipped', notes: 'Out of steps' },
+        ],
+        findings: [],
+        recommendedRegressionTests: [],
+      },
+    });
+    const skippedReport = await runHarness(config, {
+      reportsRoot,
+      specText: 'Verify /settings and /invite UI',
+      specOnly: true,
+      strict: true,
+      agentProvider: skippedSpecProvider,
+    });
+    expect(skippedReport.overallStatus).toBe('warn');
+    expect(skippedReport.exitCode).toBe(1);
+    expect(skippedReport.exploratory?.summary).toContain('1 --spec scenario(s) were skipped');
+
+    // 4. --spec-only clears baseline journeys and passes cleanly when all [SPEC] scenarios pass
+    let receivedJourneys: string[] | undefined;
+    const cleanSpecProvider = new MockAgentProvider({
+      script: async (input) => {
+        receivedJourneys = input.journeys;
+        return {
+          status: 'pass',
+          summary: 'Verified all --spec criteria cleanly.',
+          testedScenarios: [
+            { name: '[SPEC] Settings focus toggle', outcome: 'pass', notes: 'Verified in Chromium' },
+            { name: '[SPEC] Invite hub UI', outcome: 'pass', notes: 'Verified in Chromium' },
+          ],
+          findings: [],
+          recommendedRegressionTests: [],
+        };
+      },
+    });
+    const cleanReport = await runHarness(config, {
+      reportsRoot,
+      specText: 'Verify /settings and /invite UI',
+      specOnly: true,
+      strict: true,
+      agentProvider: cleanSpecProvider,
+    });
+    expect(receivedJourneys).toEqual([]);
+    expect(cleanReport.overallStatus).toBe('pass');
+    expect(cleanReport.exitCode).toBe(0);
+  });
 });

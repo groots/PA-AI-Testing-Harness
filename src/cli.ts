@@ -247,6 +247,7 @@ program
   .option('--force-agent', 'Run AI exploratory agent even if Phase 1 deterministic checks fail', false)
   .option('--continue-on-error', 'Run all deterministic steps even if an earlier step fails', false)
   .option('--spec <textOrFile>', 'Feature description or path to a spec file to focus agent verification')
+  .option('--spec-only', 'Verify ONLY --spec criteria (skip baseline manifest journeys while retaining auth/setup notes)', false)
   .option('--diff-ref <ref>', 'Override git diff comparison ref (e.g. main...HEAD or HEAD~1)')
   .option('--provider <provider>', `LLM provider (${VALID_PROVIDERS.join(' | ')})`)
   .option('--model <model>', 'Override LLM model name')
@@ -273,6 +274,7 @@ program
         forceAgent?: boolean;
         continueOnError?: boolean;
         spec?: string;
+        specOnly?: boolean;
         diffRef?: string;
         provider?: string;
         model?: string;
@@ -348,6 +350,9 @@ program
 
         const recommend = parseRecommendOption(opts.recommend);
         const specText = readSpecOption(opts.spec);
+        if (opts.specOnly && !specText?.trim()) {
+          throw new Error('--spec-only requires --spec <textOrFile>.');
+        }
         const reports = [];
         let worstExitCode: 0 | 1 | 2 = 0;
 
@@ -360,6 +365,7 @@ program
             forceAgent: opts.forceAgent,
             continueOnError: opts.continueOnError,
             specText,
+            specOnly: opts.specOnly,
             diffRef: opts.diffRef,
             provider: explicitProvider,
             model: opts.model,

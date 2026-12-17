@@ -33,6 +33,7 @@ export interface HarnessRunOptions {
   forceAgent?: boolean;
   continueOnError?: boolean;
   specText?: string;
+  specOnly?: boolean;
   diffRef?: string;
   provider?: ProviderName;
   model?: string;
@@ -78,6 +79,10 @@ export async function runHarness(
     throw new Error(
       `Project directory does not exist for "${config.manifest.name}": ${config.resolvedProjectPath}`,
     );
+  }
+
+  if (options.specOnly && !options.specText?.trim()) {
+    throw new Error('--spec-only requires --spec <textOrFile> to be provided.');
   }
 
   progress(`Extracting git context from ${config.resolvedProjectPath}...`);
@@ -152,6 +157,7 @@ export async function runHarness(
       ? Math.max(4, Math.min(8, Math.floor(effectiveMaxSteps * 0.25)))
       : Number.POSITIVE_INFINITY;
 
+    const hasSpec = Boolean(options.specText?.trim());
     const lifecycle = new ServiceLifecycleManager();
     const tools = new ToolRegistry({
       projectRoot: config.resolvedProjectPath,
@@ -159,6 +165,8 @@ export async function runHarness(
       screenshotsDir,
       lifecycle,
       maxFsCalls,
+      hasSpec,
+      specOnly: Boolean(options.specOnly),
     });
 
     try {
@@ -190,7 +198,8 @@ export async function runHarness(
         projectRoot: config.resolvedProjectPath,
         gitContext: git,
         specText: options.specText,
-        journeys: config.manifest.exploratory.journeys,
+        specOnly: Boolean(options.specOnly),
+        journeys: options.specOnly ? [] : config.manifest.exploratory.journeys,
         extraInstructions: config.manifest.exploratory.instructions,
         serviceUrls,
         maxSteps: options.maxSteps ?? config.manifest.exploratory.maxSteps,

@@ -8,6 +8,7 @@ export interface AgentRunInput {
   projectRoot: string;
   gitContext: GitContext;
   specText?: string;
+  specOnly?: boolean;
   journeys: string[];
   extraInstructions?: string;
   serviceUrls: Record<string, string>;
