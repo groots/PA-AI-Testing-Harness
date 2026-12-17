@@ -136,9 +136,12 @@ npm run harness -- validate my-web-app
 # Default provider (or auto-detected from .env)
 npm run harness -- run my-web-app
 
-# Focus verification with inline acceptance criteria or a spec file
+# Focus verification with inline acceptance criteria or a spec file (tested FIRST, before baseline journeys)
 npm run harness -- run my-web-app --spec "Verify dark mode toggle persists across reloads"
 npm run harness -- run my-web-app --spec ./specs/checkout-flow.md
+
+# Dedicate 100% of the step budget to --spec criteria only (skip baseline manifest journeys)
+npm run harness -- run my-web-app --spec-only --spec "Verify /dashboard, /settings, and /invite flows"
 
 # Opt-in non-blocking UX & technical recommendations alongside functional QA
 npm run harness -- run my-web-app --recommend
@@ -226,7 +229,8 @@ reports/<project>/<YYYYMMDD-HHMMSS>-<short-sha>/
 - `--skip-agent` — Skip Phase 2 & 3 (service boot + AI exploratory testing).
 - `--force-agent` — Run the AI agent even if Phase 1 deterministic checks fail.
 - `--continue-on-error` — Run all deterministic steps instead of stopping at the first failure.
-- `--spec <textOrFile>` — Feature description or path to a spec file to focus verification.
+- `--spec <textOrFile>` — Feature description or path to a spec file to focus verification (tested **first** before baseline journeys; requires explicit `[SPEC]` scenario outcomes so skipped spec criteria cannot silently pass).
+- `--spec-only` — Focus exploratory QA exclusively on `--spec` criteria (skips baseline manifest journeys while preserving auth/environment instructions).
 - `--diff-ref <ref>` — Override git diff base ref (e.g., `main...HEAD`, `HEAD~1`).
 - `--provider <name>` — Select LLM provider (`gemini`, `anthropic`, or `openai`). Auto-detects when only one provider key is set in `.env`.
 - `--model <name>` — Override LLM model (defaults: `gemini-3.5-flash-lite`, `claude-sonnet-4-5`, `gpt-4o-mini`).

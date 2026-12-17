@@ -351,5 +351,46 @@ describe('advisory recommendations prompt builder', () => {
     const sysPrompt = buildSystemPrompt();
     expect(sysPrompt).toContain('in-app links, notifications, cards, or media surfaces');
     expect(sysPrompt).toContain('404 / Not Found');
+    expect(sysPrompt).toContain('[SPEC]');
+  });
+
+  it('prioritizes --spec before baseline journeys and omits baseline journeys in --spec-only mode', () => {
+    const tmp = makeTempDir('harness-spec-prompt-');
+    const tools = new ToolRegistry({
+      projectRoot: tmp,
+      allowedOrigins: [],
+      screenshotsDir: tmp,
+      lifecycle: new ServiceLifecycleManager(),
+    });
+    const baseInput = {
+      projectName: 'demo',
+      projectRoot: tmp,
+      gitContext: makeSampleReport().git,
+      journeys: ['Baseline journey 1', 'Baseline journey 2'],
+      extraInstructions: 'Log in via POST /auth/login',
+      serviceUrls: { web: 'http://localhost:3000' },
+      maxSteps: 20,
+      tools,
+    };
+
+    const withSpec = buildTaskPrompt({
+      ...baseInput,
+      specText: 'Verify /settings focus toggle and /invite hub',
+    });
+    expect(withSpec).toContain('## PRIMARY OBJECTIVE: Feature Spec (`--spec`) — TEST THIS FIRST');
+    expect(withSpec).toContain('## Secondary Baseline Journeys');
+    expect(withSpec.indexOf('PRIMARY OBJECTIVE')).toBeLessThan(
+      withSpec.indexOf('Secondary Baseline Journeys'),
+    );
+
+    const specOnly = buildTaskPrompt({
+      ...baseInput,
+      specText: 'Verify /settings focus toggle and /invite hub',
+      specOnly: true,
+    });
+    expect(specOnly).toContain('## PRIMARY OBJECTIVE: Feature Spec (`--spec`) — TEST THIS FIRST');
+    expect(specOnly).not.toContain('Baseline journey 1');
+    expect(specOnly).toContain('## Auth & Environment Reference (`--spec-only` mode)');
+    expect(specOnly).toContain('Log in via POST /auth/login');
   });
 });

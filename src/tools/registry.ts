@@ -34,6 +34,8 @@ export class ToolRegistry {
   private readonly browser: BrowserToolSession;
   private readonly traces: ToolCallTrace[] = [];
   private readonly maxFsCalls: number;
+  private readonly hasSpec: boolean;
+  private readonly specOnly: boolean;
   private fsCallsUsed = 0;
 
   constructor(
@@ -43,12 +45,16 @@ export class ToolRegistry {
       screenshotsDir: string;
       lifecycle: ServiceLifecycleManager;
       maxFsCalls?: number;
+      hasSpec?: boolean;
+      specOnly?: boolean;
     },
   ) {
     this.fsTools = new SandboxedFsTools(options.projectRoot);
     this.httpClient = new HttpClientSession(options.allowedOrigins);
     this.browser = new BrowserToolSession(options.allowedOrigins, options.screenshotsDir);
     this.maxFsCalls = options.maxFsCalls ?? Number.POSITIVE_INFINITY;
+    this.hasSpec = Boolean(options.hasSpec);
+    this.specOnly = Boolean(options.specOnly);
   }
 
   getDeclarations(): ToolDeclaration[] {
@@ -277,6 +283,8 @@ export class ToolRegistry {
             summary: { type: 'string', description: 'Concise summary of findings and verification coverage' },
             testedScenarios: {
               type: 'array',
+              description:
+                'Every scenario executed and its outcome. When a --spec is provided, include an explicit "[SPEC] <criterion>" entry for every spec requirement.',
               items: {
                 type: 'object',
                 properties: {
@@ -534,10 +542,31 @@ export class ToolRegistry {
             },
           };
         }
+
+        const verdict = { ...parsed.data };
+        if (this.hasSpec && verdict.status === 'pass') {
+          const specScenarios = verdict.testedScenarios.filter((s) =>
+            /^\[SPEC\]/i.test(s.name.trim()),
+          );
+          const skippedSpec = specScenarios.filter((s) => s.outcome === 'skipped');
+          const skippedAny = verdict.testedScenarios.filter((s) => s.outcome === 'skipped');
+
+          if (skippedSpec.length > 0 || (this.specOnly && skippedAny.length > 0)) {
+            const count = skippedSpec.length > 0 ? skippedSpec.length : skippedAny.length;
+            verdict.status = 'warn';
+            verdict.summary =
+              `${verdict.summary} [Spec coverage warning: downgraded from pass to warn because ${count} --spec scenario(s) were skipped.]`;
+          } else if (specScenarios.length === 0) {
+            verdict.status = 'warn';
+            verdict.summary =
+              `${verdict.summary} [Spec coverage warning: downgraded from pass to warn because submit_verdict omitted explicit "[SPEC] ..." entries in testedScenarios.]`;
+          }
+        }
+
         return {
           ok: true,
-          result: { accepted: true, status: parsed.data.status },
-          verdict: parsed.data,
+          result: { accepted: true, status: verdict.status },
+          verdict,
         };
       }
       default:

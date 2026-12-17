@@ -9,7 +9,7 @@ If your active workspace or task is a **different project** (e.g., `../my-app`, 
 - **DO NOT create, edit, or delete any file inside this repository** — including `src/`, `projects/*.yaml`, helper scripts, `package.json`, or `.env`.
 - **DO NOT weaken journeys, skip checks, or patch `src/`** to make a sibling project pass.
 - **You MAY run the harness read-only** (e.g., `npm run harness -- run <project>`) and read generated reports under `reports/<project>/.../report.md` to diagnose failures in your target project.
-- **Testing a new feature or view:** Do **not** propose editing `projects/<name>.yaml` for every new screen or feature. Run the harness directly with `--spec "<what to verify>"` (and `--diff-ref HEAD~N` if already committed on `main`), and keep permanent view-specific regressions in your target project's own test suite.
+- **Testing a new feature or view:** Do **not** propose editing `projects/<name>.yaml` for every new screen or feature. Run the harness directly with `--spec "<what to verify>"` (add `--spec-only` to dedicate the full step budget to the new feature, and `--diff-ref HEAD~N` if already committed on `main`), and keep permanent view-specific regressions in your target project's own test suite.
 - **Onboarding a new project:** If a manifest does not exist yet (or core boot/auth architecture changes), **output the proposed `projects/<name>.yaml` in chat** for the user (or a dedicated `testing-harness` session) to review and save.
 - **Reporting harness gaps:** If you encounter a general limitation or bug in the harness itself (for example, tool ergonomics or repo discovery), **report it as actionable feedback in chat** rather than modifying this repo directly.
 
