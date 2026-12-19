@@ -29,18 +29,18 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.16.0",
+    "@anthropic-ai/sdk": "^1.22.0",
     "@google/genai": "^1.0.0",
     "commander": "^13.1.0",
     "dotenv": "^16.4.7",
-    "openai": "^7.68.0",
-    "playwright": "^1.51.0",
+    "openai": "^7.76.0",
+    "playwright": "^1.66.0",
     "yaml": "^2.7.0",
     "zod": "^3.24.2"
   },
   "devDependencies": {
-    "@types/node": "^22.13.0",
-    "tsx": "^4.19.3",
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16",
     "typescript": "^5.8.2",
     "vitest": "^3.0.8"
   }
