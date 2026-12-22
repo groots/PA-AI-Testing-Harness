@@ -183,6 +183,11 @@ npm run harness -- format-pr ./reports/my-web-app/<run-id>/report.json --out pr-
 #    (saved inside reports/<project>/<run-id>/draft-tests/ to preserve the read-only boundary)
 npm run harness -- draft-tests ./reports/my-web-app/<run-id>/report.json --framework playwright
 npm run harness -- draft-tests ./reports/my-web-app/<run-id>/report.json --framework pytest --template-only
+
+# 4. Run opt-in meta-evals on the harness's own QA agent (prompt/model regression check)
+npm run eval -- --list-cases
+npm run eval -- --provider gemini --trials 2
+npm run eval -- --compare ./reports/_evals/<baseline-run>/eval-report.json
 ```
 
 ---
@@ -221,6 +226,7 @@ reports/<project>/<YYYYMMDD-HHMMSS>-<short-sha>/
 | `harness format-pr <report.json> [--out <file>]` | Format a run report into a sticky GitHub PR / release sign-off comment. |
 | `harness history <project> [--limit <n>] [--json]` | Display quality baseline metrics, token totals, and run-to-run finding deltas. |
 | `harness draft-tests <report.json> [--framework ...]` | Export draft `playwright`, `vitest`, or `pytest` regression tests into `reports/.../draft-tests/`. |
+| `harness eval [--case ...] [--trials <n>] [--compare <file>]` | Run opt-in live meta-evals against `fixtures/sample-app` to benchmark prompts, tools, and models. |
 
 ### `harness run` Flags
 

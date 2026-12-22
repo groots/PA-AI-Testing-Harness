@@ -9,7 +9,7 @@
 - [x] Sandboxed read-only FS tools (path jail + `.env` blocking), origin-restricted `http_request` with named `cookieSession` jars & `getSetCookie()`, and multi-user Playwright browser `session` contexts (`browser_wait_for`, `browser_select`, `browser_reset_session`, multimodal screenshots)
 - [x] Automatic split child git-repo diff aggregation (e.g., `backend/` + `frontend/` repos under one project folder, or explicit `gitRepos` list)
 - [x] Pluggable `AgentProvider` interface with **Gemini** (`@google/genai`), **Anthropic** (`@anthropic-ai/sdk`), and **OpenAI / OpenAI-compatible** (`openai` SDK for OpenAI, OpenRouter, Groq, Ollama), single-key auto-detection, shared 429/503/529 exponential backoff, and offline `MockAgentProvider`
-- [x] Evidence-backed reporting (`report.md`, `report.json`, service logs, screenshots) with CI/hook-friendly exit codes (`0`, `1`, `2`), sticky PR comment formatting (`harness format-pr`), quality baseline history (`harness history`), and regression test drafting (`harness draft-tests`)
+- [x] Evidence-backed reporting (`report.md`, `report.json`, service logs, screenshots) with CI/hook-friendly exit codes (`0`, `1`, `2`), sticky PR comment formatting (`harness format-pr`), quality baseline history (`harness history`), regression test drafting (`harness draft-tests`), and opt-in agent meta-evals (`harness eval` / `npm run eval`)
 
 ---
 

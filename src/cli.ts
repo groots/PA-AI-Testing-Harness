@@ -8,6 +8,10 @@ import { isProviderName, VALID_PROVIDERS } from './agent/factory.js';
 import { ProviderName } from './agent/provider.js';
 import { listProjectConfigs, loadProjectConfig } from './config/loader.js';
 import { ProjectManifest } from './config/schema.js';
+import { formatEvalTerminalSummary } from './eval/reporter.js';
+import { runEvalSuite } from './eval/runner.js';
+import { BUILTIN_EVAL_SCENARIOS } from './eval/scenarios.js';
+import { EvalRunReport } from './eval/types.js';
 import { hasPendingChanges } from './git/diff.js';
 import {
   DraftTestFramework,
@@ -519,6 +523,105 @@ program
         console.log(`Generated ${result.framework} draft tests (${result.mode} mode):`);
         console.log(`  Spec:   ${result.specFilePath}`);
         console.log(`  Review: ${result.readmePath}`);
+      } catch (err) {
+        console.error(`[harness error] ${err instanceof Error ? err.message : String(err)}`);
+        process.exit(2);
+      }
+    },
+  );
+
+program
+  .command('eval')
+  .description('Run opt-in meta-evals against fixtures/sample-app to benchmark the QA agent')
+  .option('--case <ids>', 'Comma-separated scenario IDs to run (default: all)')
+  .option('--list-cases', 'List available built-in eval scenarios without calling an LLM', false)
+  .option('--trials <n>', 'Number of trials per scenario (default: 1)', (v) => Number.parseInt(v, 10), 1)
+  .option('--provider <provider>', `LLM provider (${VALID_PROVIDERS.join(' | ')})`)
+  .option('--model <model>', 'Override LLM model name')
+  .option('--base-url <url>', 'Override API base URL (e.g., OpenRouter or local Ollama)')
+  .option('--no-vision', 'Disable inline PNG screenshot attachments for text-only models')
+  .option('--max-steps <n>', 'Override maximum agent turns for all scenarios', (v) => Number.parseInt(v, 10))
+  .option(
+    '--min-pass-rate <ratio>',
+    'Minimum overall pass rate (0-1) required for exit code 0 (default: 1.0)',
+    (v) => Number.parseFloat(v),
+    1.0,
+  )
+  .option('--compare <evalReportJson>', 'Compare results against a baseline eval-report.json')
+  .option('--json', 'Output structured JSON eval report to stdout', false)
+  .action(
+    async (opts: {
+      case?: string;
+      listCases?: boolean;
+      trials?: number;
+      provider?: string;
+      model?: string;
+      baseUrl?: string;
+      vision?: boolean;
+      maxSteps?: number;
+      minPassRate?: number;
+      compare?: string;
+      json?: boolean;
+    }) => {
+      try {
+        if (opts.listCases) {
+          for (const scenario of BUILTIN_EVAL_SCENARIOS) {
+            const bugs = scenario.injectBugs.length > 0 ? scenario.injectBugs.join(',') : 'none';
+            console.log(
+              `- ${scenario.id} [expected=${scenario.expectedStatus}, bugs=${bugs}]: ${scenario.description}`,
+            );
+          }
+          return;
+        }
+
+        let provider: ProviderName | undefined;
+        if (opts.provider) {
+          const normalized = opts.provider.trim().toLowerCase();
+          if (!isProviderName(normalized)) {
+            throw new Error(
+              `Invalid --provider "${opts.provider}". Expected one of: ${VALID_PROVIDERS.join(', ')}.`,
+            );
+          }
+          provider = normalized;
+        }
+
+        let compareReport: EvalRunReport | undefined;
+        if (opts.compare) {
+          const absCompare = path.resolve(process.cwd(), opts.compare);
+          if (!fs.existsSync(absCompare)) {
+            throw new Error(`Baseline eval report not found: ${absCompare}`);
+          }
+          compareReport = JSON.parse(fs.readFileSync(absCompare, 'utf8')) as EvalRunReport;
+        }
+
+        const caseIds = opts.case
+          ? opts.case
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : undefined;
+
+        const { report, comparison } = await runEvalSuite({
+          harnessRoot,
+          caseIds,
+          trials: opts.trials,
+          minPassRate: opts.minPassRate,
+          provider,
+          model: opts.model,
+          baseUrl: opts.baseUrl,
+          vision: opts.vision,
+          maxSteps: opts.maxSteps,
+          compareReport,
+          onProgress: opts.json ? undefined : (msg) => console.error(msg),
+        });
+
+        if (opts.json) {
+          process.stdout.write(JSON.stringify({ report, comparison }, null, 2) + '\n');
+        } else {
+          console.log(formatEvalTerminalSummary(report, comparison));
+        }
+
+        process.exitCode = report.passed ? 0 : 1;
       } catch (err) {
         console.error(`[harness error] ${err instanceof Error ? err.message : String(err)}`);
         process.exit(2);

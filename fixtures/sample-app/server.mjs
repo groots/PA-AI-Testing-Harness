@@ -3,6 +3,17 @@ import { validateTaskTitle } from './lib.mjs';
 
 const port = Number(process.env.PORT || 4173);
 const injectBug = process.env.INJECT_BUG === '1';
+const injectedBugs = new Set(
+  (process.env.INJECT_BUGS || '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean),
+);
+if (injectBug) {
+  injectedBugs.add('api_500');
+  injectedBugs.add('console_error');
+}
+const hasBug = (name) => injectedBugs.has(name);
 
 let nextId = 1;
 const tasks = [
@@ -51,7 +62,10 @@ function renderHtml() {
   </style>
 </head>
 <body>
-  <h1>Sample Task Board</h1>
+  <header style="display:flex;justify-content:space-between;align-items:center;">
+    <h1>Sample Task Board</h1>
+    <nav><a id="help-link" href="/help">Help</a></nav>
+  </header>
   <div id="error-banner" role="alert"></div>
   <form id="task-form">
     <input id="task-input" name="title" type="text" placeholder="Add a new task..." />
@@ -65,7 +79,7 @@ function renderHtml() {
   <div id="async-status" aria-live="polite"></div>
   <ul id="task-list"></ul>
   <script>
-    ${injectBug ? 'console.error("Injected UI regression error");' : ''}
+    ${hasBug('console_error') ? 'console.error("Injected UI regression error");' : ''}
     const listEl = document.getElementById('task-list');
     const formEl = document.getElementById('task-form');
     const inputEl = document.getElementById('task-input');
@@ -96,7 +110,13 @@ function renderHtml() {
         delBtn.textContent = 'Delete';
         delBtn.dataset.testid = 'delete-task-' + task.id;
         delBtn.addEventListener('click', async () => {
-          await fetch('/api/tasks/' + task.id, { method: 'DELETE' });
+          errorEl.textContent = '';
+          const res = await fetch('/api/tasks/' + task.id, { method: 'DELETE' });
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({ error: 'Failed to delete task' }));
+            errorEl.textContent = errData.error || 'Failed to delete task';
+            return;
+          }
           await loadTasks();
         });
         li.appendChild(span);
@@ -143,6 +163,17 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (req.method === 'GET' && url.pathname === '/help') {
+    if (hasBug('broken_link')) {
+      return sendJson(res, 404, { error: 'Not found' });
+    }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(
+      '<!doctype html><html lang="en"><head><meta charset="utf-8" /><title>Help - Sample Task Board</title></head><body><h1>Help</h1><p>Add, prioritize, and delete tasks from the board.</p><a href="/">Back to Sample Task Board</a></body></html>',
+    );
+    return;
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/tasks') {
     return sendJson(res, 200, { tasks });
   }
@@ -154,7 +185,7 @@ const server = http.createServer(async (req, res) => {
       try {
         body = JSON.parse(raw || '{}');
       } catch {
-        if (injectBug) {
+        if (hasBug('api_500')) {
           return sendJson(res, 500, { error: 'Unhandled JSON parse crash' });
         }
         return sendJson(res, 400, { error: 'Invalid JSON payload' });
@@ -162,7 +193,7 @@ const server = http.createServer(async (req, res) => {
 
       const check = validateTaskTitle(body?.title);
       if (!check.ok) {
-        if (injectBug) {
+        if (hasBug('api_500')) {
           return sendJson(res, 500, { error: 'Injected server crash on invalid title' });
         }
         return sendJson(res, 400, { error: check.error });
@@ -177,6 +208,9 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'DELETE' && url.pathname.startsWith('/api/tasks/')) {
+    if (hasBug('delete_broken')) {
+      return sendJson(res, 500, { error: 'Injected server crash on task deletion' });
+    }
     const id = Number(url.pathname.slice('/api/tasks/'.length));
     const idx = tasks.findIndex((t) => t.id === id);
     if (idx === -1) {

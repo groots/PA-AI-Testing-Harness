@@ -23,6 +23,7 @@
   "scripts": {
     "dev": "tsx src/cli.ts",
     "harness": "tsx src/cli.ts",
+    "eval": "tsx src/cli.ts eval",
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
